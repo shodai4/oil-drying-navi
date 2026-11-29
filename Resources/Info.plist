@@ -40,8 +40,14 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCalendarsUsageDescription</key>
+	<string>乾燥予定日をカレンダーに登録するために使用します。</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>乾燥予定日をカレンダーに登録するために使用します。</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>乾燥予定日をカレンダーに登録するために使用します。</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>乾燥予定日のリマインダーを設定するために使用します。</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>乾燥予定日のリマインダーを設定するために使用します。</string>
 </dict>

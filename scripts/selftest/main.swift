@@ -333,8 +333,133 @@ if let antique = paint("アンティーク ブルー No.2") {
 }
 check(HolbeinCatalog.paint(id: colors[0].id)?.name == colors[0].name, "品番から絵具を引けない")
 
+// MARK: - 通知・リマインダーの予約日時（build 14 のクラッシュ対策）
+
+check(NotificationPlan.fallbackInterval >= 60, "代替の通知間隔が60秒未満（UNUserNotificationCenter が例外を投げる）")
+
+let planNow = jstDate(2026, 12, 1, 9)
+
+// 予定日が先 → 予定日の10:00に1回
+let futurePlan = NotificationPlan.make(dryDate: jstDate(2026, 12, 4), now: planNow, calendar: jst)
+if case let .onDate(components) = futurePlan.trigger {
+    check(components.year == 2026 && components.month == 12 && components.day == 4, "通知の日付が予定日にならない")
+    check(components.hour == 10 && components.minute == 0 && components.second == 0, "通知の時刻が10:00にならない")
+    check(components.timeZone != nil, "通知の日時要素にタイムゾーンがない")
+    check(ReminderSchedule.isValid(components), "通知の日時要素が不完全")
+    check(futurePlan.label.hasSuffix("10:00"), "予約ラベルが10:00で終わらない: \(futurePlan.label)")
+} else {
+    failures.append("3日後の予定がカレンダー通知にならない")
+}
+
+check(
+    ReminderSchedule.fireDate(on: jstDate(2026, 12, 4), calendar: jst) == jstDate(2026, 12, 4, 10),
+    "予定日の10:00にならない"
+)
+
+// 表示用のラベルに予定日の表記を差し込める
+let labelledPlan = NotificationPlan.make(
+    dryDate: jstDate(2026, 12, 4), now: planNow, calendar: jst, dayLabel: "12月4日（金）"
+)
+check(labelledPlan.label == "12月4日（金）10:00", "予約ラベルの組み立て: \(labelledPlan.label)")
+
+// 予定日が過去 → 60秒後に
+let pastPlan = NotificationPlan.make(dryDate: jstDate(2026, 11, 28), now: planNow, calendar: jst)
+if case let .after(interval) = pastPlan.trigger {
+    check(interval >= 60, "代替の秒数が60秒未満: \(interval)")
+    check(pastPlan.label == "1分後", "過去の予定のラベルが違う: \(pastPlan.label)")
+} else {
+    failures.append("過去の予定で代替の予約にならない")
+}
+
+// 当日の朝 → その日の10:00
+let todayPlan = NotificationPlan.make(dryDate: jstDate(2026, 12, 1), now: planNow, calendar: jst)
+if case let .onDate(components) = todayPlan.trigger {
+    check(components.day == 1 && components.hour == 10, "当日の10:00にならない")
+} else {
+    failures.append("当日の朝の予定がカレンダー通知にならない")
+}
+
+// 10:00 までちょうど2分 → 間に合わない側（境界は決め打ち）
+let boundaryPlan = NotificationPlan.make(
+    dryDate: jstDate(2026, 12, 1), now: jstDate(2026, 12, 1, 10).addingTimeInterval(-120), calendar: jst
+)
+if case .after = boundaryPlan.trigger {} else { failures.append("境界（ちょうど2分前）で代替にならない") }
+
+// 10:00 の3分前 → カレンダー通知
+let justInTime = NotificationPlan.make(
+    dryDate: jstDate(2026, 12, 1), now: jstDate(2026, 12, 1, 10).addingTimeInterval(-180), calendar: jst
+)
+if case .onDate = justInTime.trigger {} else { failures.append("3分前でもカレンダー通知にならない") }
+
+// 10:00 を過ぎている → 代替
+let passedPlan = NotificationPlan.make(
+    dryDate: jstDate(2026, 12, 1), now: jstDate(2026, 12, 1, 10).addingTimeInterval(300), calendar: jst
+)
+if case .after = passedPlan.trigger {} else { failures.append("時刻を過ぎた予定で代替にならない") }
+
+// どの条件でも「0秒以下」の通知を作らない
+for offset in -300...300 {
+    let plan = NotificationPlan.make(
+        dryDate: jstDate(2026, 12, 1), now: jstDate(2026, 12, 1, 10).addingTimeInterval(TimeInterval(offset)), calendar: jst
+    )
+    if case let .after(interval) = plan.trigger {
+        check(interval >= 60, "0秒以下の通知が作られた: \(interval)")
+    }
+}
+
+// 通知・カレンダーの処理がメインアクターに固定されているか（クラッシュ再発防止）
+if let resultData = fileData("Sources/ResultScreen.swift"), let result = String(data: resultData, encoding: .utf8) {
+    check(!result.contains("requestAuthorization(options: [.alert, .sound]) {"), "通知の許可をコールバックで受けると @State をバックグラウンドから触って落ちる")
+    check(result.contains("Task { @MainActor in"), "通知・カレンダー処理がメインアクターに固定されていない")
+    check(result.contains("retroCanvasBackground()"), "診断結果画面に地色の指定がない（シートが暗くなる）")
+}
+
+// カレンダー・リマインダーの利用目的（iOS 17 以降のフルアクセスと旧キーの両方）
+if let infoData = fileData("Resources/Info.plist"),
+   let plist = (try? PropertyListSerialization.propertyList(from: infoData, options: [], format: nil)) as? [String: Any] {
+    for key in ["NSCalendarsUsageDescription", "NSCalendarsFullAccessUsageDescription",
+                "NSRemindersUsageDescription", "NSRemindersFullAccessUsageDescription"] {
+        let value = (plist[key] as? String) ?? ""
+        check(!value.isEmpty, "Info.plist に \(key) がない（アクセス要求で落ちる）")
+    }
+} else {
+    failures.append("Info.plist を読めない")
+}
+
+// MARK: - うるまるのひとこと（トップページでさわると話す）
+
+check((6...10).contains(UrumaruChatter.lines.count), "うるまるのセリフ数が6〜10ではない: \(UrumaruChatter.lines.count)")
+check(Set(UrumaruChatter.lines.map(\.text)).count == UrumaruChatter.lines.count, "同じセリフが重複している")
+check(UrumaruChatter.lines.allSatisfy { !$0.text.isEmpty && $0.text.count <= 40 }, "セリフが空か長すぎる（2〜3行に収まらない）")
+check(Set(UrumaruChatter.lines.map(\.face)).count >= 4, "セリフの表情が2種類以下しかない")
+check(UrumaruChatter.lines.allSatisfy { $0.text.hasSuffix("。") || $0.text.hasSuffix("！") }, "セリフの文末がそろっていない")
+
+var chatterStep: Int?
+var chatterSeen: [Int] = []
+for _ in 0..<UrumaruChatter.lines.count {
+    let next = UrumaruChatter.nextIndex(after: chatterStep)
+    chatterSeen.append(next)
+    chatterStep = next
+}
+check(Set(chatterSeen).count == UrumaruChatter.lines.count, "一周するまでに全セリフが出ない")
+check(UrumaruChatter.nextIndex(after: 0) != 0, "直前と同じセリフになる")
+check(UrumaruChatter.nextIndex(after: UrumaruChatter.lines.count - 1) == 0, "最後の次が先頭に戻らない")
+check(UrumaruChatter.nextIndex(after: nil) == 0, "最初のセリフが先頭でない")
+check(UrumaruChatter.line(at: nil) == nil, "未タップなのにセリフが出ている")
+check(UrumaruChatter.line(at: UrumaruChatter.lines.count) == nil, "範囲外のセリフを返している")
+
+// セリフの文字がドット絵フォントに収録されているか（豆腐にならない）
+if let fontData = fileData("Resources/Fonts/DotGothic16-Regular.ttf"), let font = TrueTypeFont(data: fontData) {
+    for line in UrumaruChatter.lines {
+        for character in Set(line.text) where !character.isWhitespace {
+            guard let scalar = character.unicodeScalars.first else { continue }
+            check(font.hasGlyph(scalar), "セリフの文字がフォントにない: \(character)（\(line.text)）")
+        }
+    }
+}
+
 if failures.isEmpty {
-    print("カタログ自己テスト PASS（\(colors.count)色・うるまる\(UrumaruFace.allCases.count)種・ドット絵フォント・作品記録）")
+    print("カタログ自己テスト PASS（\(colors.count)色・うるまる\(UrumaruFace.allCases.count)種・ドット絵フォント・作品記録・通知予約\(UrumaruChatter.lines.count)種のセリフ）")
 } else {
     for failure in failures {
         print("FAIL: \(failure)")

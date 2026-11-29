@@ -14,13 +14,15 @@
 
 タブバーは `ContentView` の `VStack(spacing: 0)` の最下段に置き、`frame(height: 52)` で高さを固定する。仕切り線も `frame(width: 1, height: 28)` と高さを明示する。`safeAreaInset(edge: .bottom)` に入れると高さが無限に測られてタブバーが画面全体を占有し、中身が高さ0に潰れる（build 13 の不具合。自己テストで再発を検出する）。
 
+地色は `Retro.canvas`（レトロクリーム）。アプリ全体に `.preferredColorScheme(.light)` をかけ、シート（診断結果・絵具カタログ）は `.retroCanvasBackground()` で `presentationBackground` まで明るい地色にそろえる。端末がダークモードでも背景が暗くならない（build 15 の不具合。CI がシミュレータをダークモードにして起動し、地色の明るさで自動判定する）。
+
 | 画面 | 内容 |
 | --- | --- |
 | 作品一覧（起動時） | ドット絵のタイトルロゴ、アトリエのステージにうるまる、RPG風のメッセージ枠、「新しく作品を登録する」、乾燥中の作品一覧（作品名・色・残り日数・進捗バー。タップで診断結果） |
 | 作品名 | 作品名の入力（空欄なら自動命名）、よく使うサイズ（`S0号` `F3号` `F4号` `F6号`）のワンタップ追記、「この名前で次へ進む」「名前を自動にして進む」 |
 | 質問（STEP 1/6〜6/6） | STEPゲージ（四角ドット）＋ステージのうるまる＋二重枠の選択肢。STEP 3 では「絵具名から選ぶ（ホルベイン）」から絵具カタログを開ける |
 | 絵具カタログ（ホルベイン） | 検索、`すべて` / `速乾` / `ふつう` / `遅乾` の絞り込み、全107色の色見本＋乾燥区分＋複数選択。下部にうるまる付きのメッセージ枠（「○色 選択中！」）。新規登録から開いたときは右上の「決定(N)」で質問に戻る |
-| 診断結果 | 指触乾燥の目安と予定日、乾燥進捗バー、うるまる、アドバイス、次の重ね塗り／完全乾燥（ニス）／選んだ絵具、リマインド通知の予約、Googleカレンダー登録 |
+| 診断結果 | 指触乾燥の目安と予定日、乾燥進捗バー、うるまる、アドバイス、次の重ね塗り／完全乾燥（ニス）／選んだ絵具、リマインド通知の予約、Googleカレンダー登録、iOSカレンダー登録、リマインダー追加 |
 
 ### うるまる（9種）
 
@@ -39,6 +41,8 @@
 | `urumaru_cheer` | 応援 | 通知を予約済み、絵具を選んだカタログ |
 
 表情の選び方は `UrumaruFace.face(progress:touchDays:hasReminder:hasCrackRisk:)` に集約し、自己テストで9種すべてに届くことを確認している。
+
+トップページ（作品一覧）のうるまるはタップできる（`StageView(onTapMascot:)`）。さわるたびに `UrumaruChatter.lines` のセリフが順番に切り替わり（一周するまで同じセリフにならない）、セリフに合った表情に変わり、軽く跳ねる。セリフは油絵の乾燥・画材の豆知識と応援の10種で、DotGothic16 に収録された文字だけを使う（自己テストが `cmap` で確認する）。
 
 ### フォント
 
@@ -129,6 +133,7 @@ python3 tools/verify_catalog.py
 swiftc -O -o /tmp/catalog-selftest \
   Sources/HolbeinCatalog.swift Sources/DryingModel.swift Sources/WorkRecord.swift \
   Sources/PaintSwatch.swift Sources/CatalogFilter.swift Sources/Urumaru.swift \
+  Sources/NotificationPlan.swift Sources/UrumaruChatter.swift \
   scripts/selftest/main.swift
 /tmp/catalog-selftest
 ```
@@ -143,6 +148,9 @@ swiftc -O -o /tmp/catalog-selftest \
 - 作品記録の計算（指触乾燥日・予定日・進捗・残り日数）と JSON 往復
 - 表情の使い分けが9種すべてに届くこと
 - 絞り込みの内訳（速乾43・ふつう42・遅乾22）と色見本の形式
+- 通知の予約日時（`NotificationPlan`）: 予定日の10:00・過去や直前は60秒後の代替・境界（2分前）・タイムゾーン付きの日時要素・0秒以下の通知を作らないこと
+- `Info.plist` のカレンダー／リマインダーの利用目的4キーと、診断結果画面のメインアクター固定（build 14 のクラッシュ再発防止）
+- うるまるのセリフ10種（重複なし・長さ・文末・表情のばらつき・一周で全種・フォントの収録文字）
 
 ## 登録
 
@@ -165,7 +173,7 @@ xcodebuild build -project OilDryingNavi.xcodeproj -scheme OilDryingNavi \
 
 `main` へ push すると GitHub Actions が `scripts/ci-testflight.sh` を実行し、自己テスト → フォント解決チェック → アーカイブ → バンドル内フォント検証 → 書き出し → TestFlight へのアップロードまで進む。ビルド番号には `github.run_number` を使う。IPA に `DotGothic16-Regular.ttf` と `Assets.car` が入っていることも確認する。
 
-アップロード後はシミュレータで実際に起動してスクリーンショットを取り、下タブバーが下端に収まっているか（上部に中身が描かれているか）を自動判定してログに出す。
+アップロード後はシミュレータで実際に起動してスクリーンショットを取り、下タブバーが下端に収まっているか（上部に中身が描かれているか）を自動判定してログに出す。続けてシミュレータをダークモードに切り替えて起動し直し、地色が暗くならないかも判定する（Pillow が入らない環境では数値判定だけスキップ）。バンドル内 `Info.plist` のカレンダー／リマインダーの利用目的も検証する。
 
 必要なリポジトリ Secrets:
 

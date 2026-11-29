@@ -6,9 +6,21 @@ struct HomeView: View {
     var onRegister: () -> Void
     var onOpen: (WorkRecord) -> Void
 
+    /// うるまるに話しかけた回数。nil のあいだは最初の案内文を出す。
+    @State private var chatterIndex: Int?
+
+    private var line: UrumaruLine? {
+        UrumaruChatter.line(at: chatterIndex)
+    }
+
     private var homeFace: UrumaruFace {
         guard let nearest = store.sortedWorks.first else { return .base }
         return nearest.face()
+    }
+
+    /// 話しかけたらセリフに合った表情、そうでなければ作品の状態に合わせる。
+    private var mascotFace: UrumaruFace {
+        line?.face ?? homeFace
     }
 
     private var statusLine: String {
@@ -32,18 +44,28 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.top, 4)
 
-                StageView(face: homeFace, mascot: 96, height: 132)
+                StageView(face: mascotFace, mascot: 96, height: 132, onTapMascot: talk)
 
                 RetroPanel(padding: 12) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("今日はどの絵を登録する？")
-                            .font(Retro.font(15))
-                            .foregroundStyle(Retro.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("乾燥中の作品も確認できるよ。")
-                            .font(Retro.font(15))
-                            .foregroundStyle(Retro.ink)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if let line {
+                            Text(line.text)
+                                .font(Retro.font(15))
+                                .foregroundStyle(Retro.ink)
+                                .lineSpacing(4)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .id(chatterIndex)
+                                .transition(.opacity)
+                        } else {
+                            Text("今日はどの絵を登録する？")
+                                .font(Retro.font(15))
+                                .foregroundStyle(Retro.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text("乾燥中の作品も確認できるよ。")
+                                .font(Retro.font(15))
+                                .foregroundStyle(Retro.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         Text(statusLine)
                             .font(Retro.font(11))
                             .foregroundStyle(Retro.inkSoft)
@@ -51,6 +73,7 @@ struct HomeView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                .animation(.easeInOut(duration: 0.18), value: chatterIndex)
 
                 RetroButton(title: "＋ 新しく作品を登録する", kind: .primary) {
                     onRegister()
@@ -80,6 +103,11 @@ struct HomeView: View {
             .padding(.bottom, 28)
         }
         .scrollBounceBehavior(.basedOnSize)
+    }
+
+    /// うるまるをさわったとき。前回とちがうセリフに切り替える。
+    private func talk() {
+        chatterIndex = UrumaruChatter.nextIndex(after: chatterIndex)
     }
 
     private func workRow(_ work: WorkRecord) -> some View {

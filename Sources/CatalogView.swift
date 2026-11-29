@@ -70,7 +70,7 @@ struct CatalogView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 6)
-        .background(Retro.canvas)
+        .retroCanvasBackground()
     }
 
     private var header: some View {

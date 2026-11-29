@@ -75,25 +75,6 @@ struct ResultScreen: View {
         self.onClose = onClose
     }
 
-    private var notesText: String {
-        var text = "重ね塗りは約\(current.overpaintDays)日後、ワニス保護は\(current.varnishText)。\n条件：\(current.conditionSummary)"
-        if !current.catalogColors.isEmpty {
-            let names = current.catalogColors.map { "\($0.name)（\($0.dryingText)）" }.joined(separator: "、")
-            text += "\n公式カタログ：\(names)"
-        }
-        return text
-    }
-
-    private var eventTitle: String {
-        let title = current.titleText
-        return title == "無題の作品" ? "油絵 指触乾燥目安" : "\(title)：指触乾燥目安"
-    }
-
-    private var notificationTitle: String {
-        let title = current.titleText
-        return title == "無題の作品" ? "指触乾燥のころです" : "\(title)：指触乾燥のころです"
-    }
-
     private var dayText: String { current.shortDateText }
 
     var body: some View {
@@ -163,6 +144,7 @@ struct ResultScreen: View {
             .padding(.bottom, 28)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .retroCanvasBackground()
         .alert(alertKind?.title ?? "", isPresented: isShowingAlert) {
             if alertKind?.opensSettings == true {
                 Button("設定を開く") {
@@ -268,34 +250,65 @@ struct ResultScreen: View {
         )
     }
 
+    // MARK: 文言（View の外のスレッドから読まないよう、値は先に確定させる）
+
+    private func eventTitle(for record: WorkRecord) -> String {
+        let title = record.titleText
+        return title == "無題の作品" ? "油絵 指触乾燥目安" : "\(title)：指触乾燥目安"
+    }
+
+    private func notificationTitle(for record: WorkRecord) -> String {
+        let title = record.titleText
+        return title == "無題の作品" ? "指触乾燥のころです" : "\(title)：指触乾燥のころです"
+    }
+
+    private func notesText(for record: WorkRecord) -> String {
+        var text = "重ね塗りは約\(record.overpaintDays)日後、ワニス保護は\(record.varnishText)。\n条件：\(record.conditionSummary)"
+        if !record.catalogColors.isEmpty {
+            let names = record.catalogColors.map { "\($0.name)（\($0.dryingText)）" }.joined(separator: "、")
+            text += "\n公式カタログ：\(names)"
+        }
+        return text
+    }
+
     // MARK: カレンダー
 
     private func addToCalendar() {
-        let store = eventStore
-        store.requestFullAccessToEvents { granted, _ in
-            DispatchQueue.main.async {
-                guard granted else {
+        let events = eventStore
+        let record = current
+        let title = eventTitle(for: record)
+        let notes = notesText(for: record)
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: record.dryDate(calendar: calendar))
+
+        // EventKit の問い合わせはメインアクターの async で行い、@State は触らない。
+        Task { @MainActor in
+            do {
+                guard try await events.requestFullAccessToEvents() else {
                     alertKind = .calendarDenied
                     return
                 }
-                guard let calendar = store.defaultCalendarForNewEvents else {
-                    alertKind = .calendarFailed
-                    return
-                }
-                let day = Calendar.current.startOfDay(for: current.dryDate())
-                let event = EKEvent(eventStore: store)
-                event.calendar = calendar
-                event.title = eventTitle
-                event.isAllDay = true
-                event.startDate = day
-                event.endDate = day
-                event.notes = notesText
-                do {
-                    try store.save(event, span: .thisEvent, commit: true)
-                    status = "カレンダーに登録しました（\(dayText)）"
-                } catch {
-                    alertKind = .calendarFailed
-                }
+            } catch {
+                alertKind = .calendarDenied
+                return
+            }
+            guard let target = events.defaultCalendarForNewEvents else {
+                alertKind = .calendarFailed
+                return
+            }
+            let event = EKEvent(eventStore: events)
+            event.calendar = target
+            event.title = title
+            event.isAllDay = true
+            event.startDate = day
+            // 終日予定を1日にするときは start と同じ日を入れる（EventKit の作法）。
+            event.endDate = day
+            event.notes = notes
+            do {
+                try events.save(event, span: .thisEvent, commit: true)
+                status = "カレンダーに登録しました（\(record.shortDateText)）"
+            } catch {
+                alertKind = .calendarFailed
             }
         }
     }
@@ -303,36 +316,48 @@ struct ResultScreen: View {
     // MARK: リマインダー
 
     private func addToReminder() {
-        let store = eventStore
-        store.requestFullAccessToReminders { granted, _ in
-            DispatchQueue.main.async {
-                guard granted else {
+        let events = eventStore
+        let record = current
+        let title = eventTitle(for: record)
+        let notes = notesText(for: record)
+        let calendar = Calendar.current
+        let fireDate = ReminderSchedule.fireDate(on: record.dryDate(calendar: calendar), calendar: calendar)
+
+        Task { @MainActor in
+            do {
+                guard try await events.requestFullAccessToReminders() else {
                     alertKind = .reminderDenied
                     return
                 }
-                guard let calendar = store.defaultCalendarForNewReminders() else {
+            } catch {
+                alertKind = .reminderDenied
+                return
+            }
+            guard let target = events.defaultCalendarForNewReminders() else {
+                alertKind = .reminderFailed
+                return
+            }
+
+            let reminder = EKReminder(eventStore: events)
+            reminder.calendar = target
+            reminder.title = title
+            reminder.notes = notes
+            if let fireDate {
+                var components = ReminderSchedule.dateComponents(for: fireDate, calendar: calendar)
+                // EKReminder の期日は日時要素だけで渡す（Calendar そのものは持たせない）。
+                components.calendar = nil
+                guard ReminderSchedule.isValid(components) else {
                     alertKind = .reminderFailed
                     return
                 }
-                var components = Calendar.current.dateComponents([.year, .month, .day], from: current.dryDate())
-                components.hour = 10
-                components.minute = 0
-                components.second = 0
-
-                let reminder = EKReminder(eventStore: store)
-                reminder.calendar = calendar
-                reminder.title = eventTitle
-                reminder.notes = notesText
                 reminder.dueDateComponents = components
-                if let fireDate = Calendar.current.date(from: components) {
-                    reminder.addAlarm(EKAlarm(absoluteDate: fireDate))
-                }
-                do {
-                    try store.save(reminder, commit: true)
-                    status = "リマインダーに追加しました（\(dayText)10:00）"
-                } catch {
-                    alertKind = .reminderFailed
-                }
+                reminder.addAlarm(EKAlarm(absoluteDate: fireDate))
+            }
+            do {
+                try events.save(reminder, commit: true)
+                status = "リマインダーに追加しました（\(record.shortDateText)10:00）"
+            } catch {
+                alertKind = .reminderFailed
             }
         }
     }
@@ -340,94 +365,98 @@ struct ResultScreen: View {
     // MARK: Googleカレンダー
 
     private func openGoogleCalendar() {
+        let record = current
+        let calendar = Calendar.current
+
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyyMMdd"
-        let start = formatter.string(from: current.dryDate())
-        let endDay = Calendar.current.date(byAdding: .day, value: 1, to: current.dryDate()) ?? current.dryDate()
+        let start = formatter.string(from: record.dryDate(calendar: calendar))
+        let endDay = calendar.date(byAdding: .day, value: 1, to: record.dryDate(calendar: calendar))
+            ?? record.dryDate(calendar: calendar)
         let end = formatter.string(from: endDay)
 
         var components = URLComponents(string: "https://calendar.google.com/calendar/render")
         components?.queryItems = [
             URLQueryItem(name: "action", value: "TEMPLATE"),
-            URLQueryItem(name: "text", value: eventTitle),
+            URLQueryItem(name: "text", value: eventTitle(for: record)),
             URLQueryItem(name: "dates", value: "\(start)/\(end)"),
-            URLQueryItem(name: "details", value: notesText)
+            URLQueryItem(name: "details", value: notesText(for: record))
         ]
         guard let url = components?.url else {
             alertKind = .googleFailed
             return
         }
         openURL(url) { accepted in
-            if !accepted {
-                alertKind = .googleFailed
-            }
+            guard !accepted else { return }
+            DispatchQueue.main.async { alertKind = .googleFailed }
         }
     }
 
     // MARK: 通知
 
     private func scheduleReminder() {
-        let center = UNUserNotificationCenter.current()
-        center.getNotificationSettings { settings in
+        // 予約に使う値はボタンを押した時点（メインスレッド）で確定させる。
+        let record = current
+        let plan = NotificationPlan.make(
+            dryDate: record.dryDate(),
+            now: Date(),
+            dayLabel: record.shortDateText
+        )
+        let title = notificationTitle(for: record)
+        let identifier = "touch-dry-\(record.id.uuidString)"
+        let workStore = store
+
+        Task { @MainActor in
+            let center = UNUserNotificationCenter.current()
+
+            let settings = await center.notificationSettings()
             switch settings.authorizationStatus {
             case .authorized, .provisional, .ephemeral:
-                enqueue()
+                break
             case .notDetermined:
-                center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-                    DispatchQueue.main.async {
-                        if granted {
-                            enqueue()
-                        } else {
-                            alertKind = .notificationDenied
-                        }
-                    }
+                let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+                guard granted else {
+                    alertKind = .notificationDenied
+                    return
                 }
-            default:
-                DispatchQueue.main.async { alertKind = .notificationDenied }
+            case .denied:
+                alertKind = .notificationDenied
+                return
+            @unknown default:
+                alertKind = .notificationDenied
+                return
             }
-        }
-    }
 
-    private func enqueue() {
-        let center = UNUserNotificationCenter.current()
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = "塗面にそっと触れて、乾きを確かめてみましょう。"
+            content.sound = .default
 
-        let content = UNMutableNotificationContent()
-        content.title = notificationTitle
-        content.body = "塗面にそっと触れて、乾きを確かめてみましょう。"
-        content.sound = .default
+            let trigger: UNNotificationTrigger
+            switch plan.trigger {
+            case .onDate(let components):
+                trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            case .after(let interval):
+                // 60 秒未満は UNUserNotificationCenter が例外を投げるので必ず下限を守る。
+                trigger = UNTimeIntervalNotificationTrigger(
+                    timeInterval: max(60, interval),
+                    repeats: false
+                )
+            }
 
-        let dryDate = current.dryDate()
-        var components = Calendar.current.dateComponents([.year, .month, .day], from: dryDate)
-        components.hour = 10
-        components.minute = 0
-        components.second = 0
-
-        let trigger: UNNotificationTrigger
-        let label: String
-
-        if let fireDate = Calendar.current.date(from: components),
-           fireDate > Date().addingTimeInterval(60) {
-            trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-            label = "\(dayText)10:00"
-        } else {
-            trigger = UNTimeIntervalNotificationTrigger(timeInterval: 60, repeats: false)
-            label = "1分後"
-        }
-
-        let id = "touch-dry-\(current.id.uuidString)"
-        center.removePendingNotificationRequests(withIdentifiers: [id])
-
-        let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
-        center.add(request) { error in
-            DispatchQueue.main.async {
-                if error == nil {
-                    status = "通知を予約しました（\(label)）"
-                    current.reminderAt = Date()
-                    store.update(current)
-                } else {
-                    alertKind = .notificationFailed
-                }
+            center.removePendingNotificationRequests(withIdentifiers: [identifier])
+            do {
+                try await center.add(
+                    UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+                )
+                status = "通知を予約しました（\(plan.label)）"
+                var updated = record
+                updated.reminderAt = Date()
+                current = updated
+                workStore.update(updated)
+            } catch {
+                alertKind = .notificationFailed
             }
         }
     }

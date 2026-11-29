@@ -80,6 +80,15 @@ struct RetroFrameOverlay: ViewModifier {
 
 extension View {
     func retroFrame() -> some View { modifier(RetroFrameOverlay()) }
+
+    /// 画面の地色をレトロクリームで固定する。
+    /// シート（`.sheet`）で開いたときは、土台のシステム背景がダークモードで暗くなるため、
+    /// `presentationBackground` もあわせて明るい地色にそろえる。
+    func retroCanvasBackground() -> some View {
+        self
+            .background(Retro.canvas.ignoresSafeArea())
+            .presentationBackground(Retro.canvas)
+    }
 }
 
 // MARK: - ボタン
@@ -290,6 +299,8 @@ struct StageView<Overlay: View>: View {
     var face: UrumaruFace = .base
     var mascot: CGFloat = 192
     var height: CGFloat = 208
+    /// うるまるをタップできるようにする（トップページだけ渡す）。
+    var onTapMascot: (() -> Void)? = nil
     @ViewBuilder var overlay: () -> Overlay
 
     var body: some View {
@@ -337,7 +348,11 @@ struct StageView<Overlay: View>: View {
 
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                UrumaruView(face: face, size: mascot)
+                if let onTapMascot {
+                    TappableUrumaru(face: face, size: mascot, onTap: onTapMascot)
+                } else {
+                    UrumaruView(face: face, size: mascot)
+                }
                 Spacer(minLength: 0)
             }
             .padding(.top, 6)
@@ -352,8 +367,13 @@ struct StageView<Overlay: View>: View {
 }
 
 extension StageView where Overlay == EmptyView {
-    init(face: UrumaruFace = .base, mascot: CGFloat = 192, height: CGFloat = 208) {
-        self.init(face: face, mascot: mascot, height: height) { EmptyView() }
+    init(
+        face: UrumaruFace = .base,
+        mascot: CGFloat = 192,
+        height: CGFloat = 208,
+        onTapMascot: (() -> Void)? = nil
+    ) {
+        self.init(face: face, mascot: mascot, height: height, onTapMascot: onTapMascot) { EmptyView() }
     }
 }
 
@@ -393,5 +413,40 @@ struct RetroNote: View {
             .foregroundStyle(color)
             .lineSpacing(4)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+// MARK: - タップできるうるまる
+
+/// トップページのうるまる。さわると小さく跳ねて、持ち主のクロージャを呼ぶ。
+/// `StageView` に `@State` を持たせると memberwise イニシャライザが private になるため、
+/// 跳ねの状態はこの小さな View に閉じ込める。
+struct TappableUrumaru: View {
+    var face: UrumaruFace
+    var size: CGFloat
+    let onTap: () -> Void
+
+    @State var hop = false
+
+    var body: some View {
+        Button {
+            onTap()
+            hopOnce()
+        } label: {
+            UrumaruView(face: face, size: size)
+                .offset(y: hop ? -size * 0.05 : 0)
+                .scaleEffect(hop ? 1.05 : 1, anchor: .bottom)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(RetroPressStyle())
+        .accessibilityHint("さわると、うるまるがひとこと話します")
+    }
+
+    private func hopOnce() {
+        withAnimation(.spring(response: 0.22, dampingFraction: 0.5)) { hop = true }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(170))
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.62)) { hop = false }
+        }
     }
 }

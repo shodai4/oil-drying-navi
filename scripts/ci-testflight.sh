@@ -17,10 +17,11 @@ echo "== Toolchain"
 xcodebuild -version
 ls -d /Applications/Xcode*.app || true
 
-echo "== Catalog self test（公式カタログ全色データと乾燥計算・画面素材）"
+echo "== Catalog self test（公式カタログ全色データと乾燥計算・通知予約・画面素材）"
 swiftc -O -o "$RUNNER_TEMP/catalog-selftest" \
   Sources/HolbeinCatalog.swift Sources/DryingModel.swift Sources/WorkRecord.swift \
   Sources/PaintSwatch.swift Sources/CatalogFilter.swift Sources/Urumaru.swift \
+  Sources/NotificationPlan.swift Sources/UrumaruChatter.swift \
   scripts/selftest/TrueTypeFont.swift scripts/selftest/main.swift
 "$RUNNER_TEMP/catalog-selftest"
 
@@ -90,6 +91,19 @@ if missing:
     print("ERROR: UIAppFonts のファイルがバンドルにない:", missing)
     sys.exit(1)
 print("UIAppFonts OK")
+
+# カレンダー・リマインダーの利用目的（足りないと外部フレームワークのアクセス要求で落ちる）
+usage_keys = [
+    "NSCalendarsUsageDescription",
+    "NSCalendarsFullAccessUsageDescription",
+    "NSRemindersUsageDescription",
+    "NSRemindersFullAccessUsageDescription",
+]
+missing_usage = [key for key in usage_keys if not str(info.get(key, "")).strip()]
+if missing_usage:
+    print("ERROR: 利用目的の説明が足りない:", missing_usage)
+    sys.exit(1)
+print("Usage descriptions OK:", ", ".join(usage_keys))
 PY
 "$RUNNER_TEMP/fontcheck" "$APP_PATH/DotGothic16-Regular.ttf"
 
@@ -164,7 +178,8 @@ if xcodebuild build -project "$APP_NAME.xcodeproj" -scheme "$SCHEME" -configurat
       sleep 10 && \
       xcrun simctl io "$UDID" screenshot "$SMOKE_DIR/shot.png"
     if [ -f "$SMOKE_DIR/shot.png" ]; then
-      python3 -m pip install --quiet --disable-pip-version-check pillow >/dev/null 2>&1 || true
+      python3 -m pip install --quiet --disable-pip-version-check --user --break-system-packages pillow >/dev/null 2>&1 \
+        || python3 -m pip install --quiet --disable-pip-version-check pillow >/dev/null 2>&1 || true
       python3 - "$SMOKE_DIR/shot.png" <<'PY'
 import sys
 
@@ -212,6 +227,52 @@ PY
         echo "--- screenshot (base64 jpeg) ---"
         base64 -i "$SMOKE_DIR/shot-small.jpg" | fold -w 600 | sed 's/^/SHOT64: /'
         echo "--- end screenshot ---"
+      fi
+
+      # 端末がダークモードでも地色が暗くならないか（build 15 の暗背景不具合の再発防止）
+      echo "== Dark appearance check（シミュレータをダークモードにして起動）"
+      xcrun simctl terminate "$UDID" com.shodai4.oildryingnavi >/dev/null 2>&1 || true
+      xcrun simctl ui "$UDID" appearance dark >/dev/null 2>&1 || true
+      xcrun simctl launch "$UDID" com.shodai4.oildryingnavi >/dev/null 2>&1 || true
+      sleep 8
+      xcrun simctl io "$UDID" screenshot "$SMOKE_DIR/dark.png" >/dev/null 2>&1 || true
+      xcrun simctl ui "$UDID" appearance light >/dev/null 2>&1 || true
+      if [ -f "$SMOKE_DIR/dark.png" ]; then
+        python3 - "$SMOKE_DIR/dark.png" <<'PY'
+import sys
+
+try:
+    from PIL import Image
+except Exception as error:  # noqa: BLE001
+    print("DARK APPEARANCE CHECK SKIP: pillow なし", error)
+    sys.exit(0)
+
+image = Image.open(sys.argv[1]).convert("RGB")
+width, height = image.size
+pixels = image.load()
+samples = [
+    (pixels[x, y], (x, y))
+    for x in (6, width // 2, width - 6)
+    for y in (int(height * 0.45), int(height * 0.75), int(height * 0.95))
+]
+brightness = [sum(pixel) / 3 for pixel, _ in samples]
+average = sum(brightness) / len(brightness)
+print(f"dark screenshot: {width}x{height} average brightness {average:.1f}")
+for pixel, (x, y) in samples:
+    print(f"  ({x},{y}) {pixel}")
+if average < 200:
+    print("DARK APPEARANCE CHECK: FAIL（ダークモードで背景が暗くなる）")
+    sys.exit(1)
+print("DARK APPEARANCE CHECK: PASS（ダークモードでもレトロクリームの地色）")
+PY
+        sips -s format jpeg -Z 360 -s formatOptions 45 "$SMOKE_DIR/dark.png" --out "$SMOKE_DIR/dark-small.jpg" >/dev/null 2>&1
+        if [ -f "$SMOKE_DIR/dark-small.jpg" ]; then
+          echo "--- dark screenshot (base64 jpeg) ---"
+          base64 -i "$SMOKE_DIR/dark-small.jpg" | fold -w 600 | sed 's/^/DARK64: /'
+          echo "--- end dark screenshot ---"
+        fi
+      else
+        echo "DARK APPEARANCE CHECK SKIP: ダークモードのスクリーンショットが取れなかった"
       fi
     else
       echo "SIMULATOR SMOKE: screenshot が取れなかった"
