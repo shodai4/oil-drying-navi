@@ -201,12 +201,34 @@ func utf16BE(_ text: String) -> Data {
     return Data(bytes)
 }
 
-if let font = fileData("Resources/Fonts/DotGothic16-Regular.ttf") {
-    check(font.count > 500_000, "フォントファイルが小さすぎる: \(font.count) bytes")
-    check(font.prefix(2) == Data([0x00, 0x01]), "フォントファイルが TrueType ではない")
-    check(font.range(of: utf16BE("DotGothic16")) != nil, "フォント名が見つからない")
+if let fontData = fileData("Resources/Fonts/DotGothic16-Regular.ttf") {
+    check(fontData.count > 500_000, "フォントファイルが小さすぎる: \(fontData.count) bytes")
+    check(fontData.prefix(2) == Data([0x00, 0x01]), "フォントファイルが TrueType ではない")
+    check(fontData.range(of: utf16BE("DotGothic16")) != nil, "フォント名が見つからない")
+
+    if let font = TrueTypeFont(data: fontData) {
+        // アプリが Font.custom に渡す名前（BundledFont.fileName）と、フォントの PostScript 名を突き合わせる。
+        let expected = "DotGothic16-Regular"
+        check(font.name(id: 6) == expected, "PostScript名が違う: \(font.name(id: 6) ?? "なし")（期待値 \(expected)）")
+        check(font.name(id: 1) == "DotGothic16", "ファミリー名が違う: \(font.name(id: 1) ?? "なし")")
+
+        // UI で必ず出る日本語が収録されているか（収録が無いとシステムフォントに化ける）。
+        let uiCharacters = "油絵乾燥ナビ作品一覧新規登録具図鑑指触目安日次の重ね塗り完全選んだ色名前設定通知予約許可時間閉戻決定"
+        for character in Set(uiCharacters) {
+            check(font.hasGlyph(character.unicodeScalars.first!), "フォントに文字がない: \(character)")
+        }
+    } else {
+        failures.append("フォントの name / cmap テーブルを読めない")
+    }
 } else {
     failures.append("Resources/Fonts/DotGothic16-Regular.ttf がない")
+}
+
+// タブバーが縦に伸びて中身を押し潰す不具合（build 13）の再発防止。
+if let contentData = fileData("Sources/ContentView.swift"), let content = String(data: contentData, encoding: .utf8) {
+    check(!content.contains("safeAreaInset(edge: .bottom"), "タブバーに safeAreaInset を使うと高さが無限になり中身が潰れる")
+    check(content.contains("frame(width: 1, height: dividerHeight)"), "タブバーの仕切り線に高さ指定がない（縦に伸びる）")
+    check(content.contains("frame(height: barHeight)"), "タブバーに固定の高さがない")
 }
 
 if let ymlData = fileData("project.yml"), let yml = String(data: ymlData, encoding: .utf8) {

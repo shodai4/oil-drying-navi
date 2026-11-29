@@ -21,8 +21,12 @@ echo "== Catalog self test（公式カタログ全色データと乾燥計算・
 swiftc -O -o "$RUNNER_TEMP/catalog-selftest" \
   Sources/HolbeinCatalog.swift Sources/DryingModel.swift Sources/WorkRecord.swift \
   Sources/PaintSwatch.swift Sources/CatalogFilter.swift Sources/Urumaru.swift \
-  scripts/selftest/main.swift
+  scripts/selftest/TrueTypeFont.swift scripts/selftest/main.swift
 "$RUNNER_TEMP/catalog-selftest"
+
+echo "== ドット絵フォントの解決チェック（CoreText で PostScript 名と日本語の組版を確認）"
+swiftc -O -o "$RUNNER_TEMP/fontcheck" scripts/fontcheck/main.swift
+"$RUNNER_TEMP/fontcheck" Resources/Fonts/DotGothic16-Regular.ttf
 
 echo "== XcodeGen"
 if ! command -v xcodegen >/dev/null 2>&1; then
@@ -59,6 +63,35 @@ xcodebuild archive \
   DEVELOPMENT_TEAM="$TEAM_ID" \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+echo "== アプリバンドルのフォント確認（UIAppFonts と実ファイル・実名の一致）"
+APP_PATH="$ARCHIVE/Products/Applications/${APP_NAME}.app"
+if [ ! -d "$APP_PATH" ]; then
+  echo "ERROR: アーカイブに .app が見つからない: $APP_PATH"
+  exit 1
+fi
+if [ ! -f "$APP_PATH/DotGothic16-Regular.ttf" ]; then
+  echo "ERROR: バンドルに DotGothic16-Regular.ttf がない"
+  exit 1
+fi
+python3 - "$APP_PATH/Info.plist" "$APP_PATH" <<'PY'
+import os, plistlib, sys
+
+plist_path, app_root = sys.argv[1], sys.argv[2]
+with open(plist_path, "rb") as handle:
+    info = plistlib.load(handle)
+fonts = info.get("UIAppFonts", [])
+print("UIAppFonts:", fonts)
+if "DotGothic16-Regular.ttf" not in fonts:
+    print("ERROR: UIAppFonts に DotGothic16-Regular.ttf がない")
+    sys.exit(1)
+missing = [name for name in fonts if not os.path.exists(os.path.join(app_root, name))]
+if missing:
+    print("ERROR: UIAppFonts のファイルがバンドルにない:", missing)
+    sys.exit(1)
+print("UIAppFonts OK")
+PY
+"$RUNNER_TEMP/fontcheck" "$APP_PATH/DotGothic16-Regular.ttf"
 
 echo "== ExportOptions"
 EXPORT_OPTIONS="$RUNNER_TEMP/ExportOptions.plist"
@@ -104,5 +137,92 @@ echo "DotGothic16-Regular.ttf / Assets.car: OK"
 echo "== Upload to TestFlight"
 xcrun altool --upload-app -f "$IPA" -t ios \
   --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID" --output-format json
+
+# ---------------------------------------------------------------------------
+# シミュレータで実際に起動してスクリーンショットを撮り、レイアウト崩れ
+# （タブバーが画面縦いっぱいに伸びて中身が潰れる build 13 の不具合）を自動検出する。
+# アップロード完了後の確認なので、失敗してもビルド自体は失敗させない。
+# ---------------------------------------------------------------------------
+echo "== Simulator smoke screenshot"
+set +e
+SMOKE_DIR="$RUNNER_TEMP/smoke"
+rm -rf "$SMOKE_DIR"
+mkdir -p "$SMOKE_DIR"
+SIM_DD="$RUNNER_TEMP/simdd"
+if xcodebuild build -project "$APP_NAME.xcodeproj" -scheme "$SCHEME" -configuration Debug \
+     -destination 'generic/platform=iOS Simulator' -derivedDataPath "$SIM_DD" \
+     CODE_SIGNING_ALLOWED=NO > "$SMOKE_DIR/sim-build.log" 2>&1; then
+  SIM_APP=$(find "$SIM_DD/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name "${APP_NAME}.app" | head -n 1)
+  echo "sim app: ${SIM_APP:-not found}"
+  UDID=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for v in d.values() for x in v if x.get("isAvailable") and x.get("name","").startswith("iPhone")]; print(c[0]["udid"] if c else "")')
+  echo "simulator: ${UDID:-none}"
+  if [ -n "$SIM_APP" ] && [ -n "$UDID" ]; then
+    xcrun simctl boot "$UDID" 2>/dev/null || true
+    xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 || true
+    xcrun simctl install "$UDID" "$SIM_APP" && \
+      xcrun simctl launch "$UDID" com.shodai4.oildryingnavi && \
+      sleep 10 && \
+      xcrun simctl io "$UDID" screenshot "$SMOKE_DIR/shot.png"
+    if [ -f "$SMOKE_DIR/shot.png" ]; then
+      python3 -m pip install --quiet --disable-pip-version-check pillow >/dev/null 2>&1 || true
+      python3 - "$SMOKE_DIR/shot.png" <<'PY'
+import sys
+
+try:
+    from PIL import Image
+except Exception as error:  # noqa: BLE001
+    print("LAYOUT CHECK SKIP: pillow なし", error)
+    sys.exit(0)
+
+image = Image.open(sys.argv[1]).convert("RGB")
+width, height = image.size
+pixels = image.load()
+print(f"screenshot: {width}x{height}")
+
+top = image.crop((0, 0, width, int(height * 0.65)))
+colors = top.getcolors(maxcolors=400000) or []
+print(f"top 65% distinct colors: {len(colors)}")
+
+def is_frame(pixel):
+    return sum(pixel) < 520
+
+columns = list(range(0, width, 4))
+full_rows = []
+for y in range(height):
+    if all(is_frame(pixels[x, y]) for x in columns):
+        full_rows.append(y)
+
+if full_rows:
+    print(f"full-width frame rows: first={full_rows[0]} last={full_rows[-1]} (screen height {height})")
+else:
+    print("full-width frame rows: none")
+
+ok = True
+if len(colors) < 40:
+    print("LAYOUT CHECK: FAIL（上部がほぼ単色＝中身が描かれていない）")
+    ok = False
+if not full_rows or full_rows[0] < height * 0.70:
+    print("LAYOUT CHECK: FAIL（タブバーが画面全体に伸びている可能性）")
+    ok = False
+if ok:
+    print(f"LAYOUT CHECK: PASS（タブバー上端 y={full_rows[0]} / 画面下端から {height - full_rows[0]}px）")
+PY
+      sips -s format jpeg -Z 360 -s formatOptions 45 "$SMOKE_DIR/shot.png" --out "$SMOKE_DIR/shot-small.jpg" >/dev/null 2>&1
+      if [ -f "$SMOKE_DIR/shot-small.jpg" ]; then
+        echo "--- screenshot (base64 jpeg) ---"
+        base64 -i "$SMOKE_DIR/shot-small.jpg" | fold -w 600 | sed 's/^/SHOT64: /'
+        echo "--- end screenshot ---"
+      fi
+    else
+      echo "SIMULATOR SMOKE: screenshot が取れなかった"
+    fi
+  else
+    echo "SIMULATOR SMOKE: シミュレータか .app が見つからない"
+  fi
+else
+  echo "SIMULATOR SMOKE: シミュレータ向けビルドに失敗（TestFlight 配信には影響なし）"
+  tail -20 "$SMOKE_DIR/sim-build.log"
+fi
+set -e
 
 echo "== Done: build $BUILD_NUMBER uploaded"

@@ -12,6 +12,8 @@
 
 下タブ（`作品一覧` / `新規登録` / `絵具図鑑`）は全画面で常設。
 
+タブバーは `ContentView` の `VStack(spacing: 0)` の最下段に置き、`frame(height: 52)` で高さを固定する。仕切り線も `frame(width: 1, height: 28)` と高さを明示する。`safeAreaInset(edge: .bottom)` に入れると高さが無限に測られてタブバーが画面全体を占有し、中身が高さ0に潰れる（build 13 の不具合。自己テストで再発を検出する）。
+
 | 画面 | 内容 |
 | --- | --- |
 | 作品一覧（起動時） | ドット絵のタイトルロゴ、アトリエのステージにうるまる、RPG風のメッセージ枠、「新しく作品を登録する」、乾燥中の作品一覧（作品名・色・残り日数・進捗バー。タップで診断結果） |
@@ -45,8 +47,10 @@
 - `Resources/Fonts/DotGothic16-Regular.ttf`
 - `Resources/Fonts/OFL.txt`（ライセンス全文）
 - `Resources/Info.plist` の `UIAppFonts` に登録
+- 起動時（`OilDryingNaviApp.init()`）に `BundledFont.registerBundledFonts()` で `CTFontManagerRegisterFontsForURL` 登録。バンドル直下と `Fonts/` の両方を探し、`CTFontDescriptor` から実際の PostScript 名を取り出して `Retro.fontName` に使う（`UIAppFonts` だけで黙ってシステムフォントに戻らないようにする）
 - `project.yml` の `sources` に `Resources/Fonts`（`buildPhase: resources`）を追加
 - フォントに含まれない `▶` `◀` は `PixelArrow`（SwiftUI の `Shape`）で描く
+- 自己テストが TTF の `name` テーブル（PostScript名 `DotGothic16-Regular`）と `cmap`（画面に出る日本語の収録）を確認し、CI はさらに CoreText で名前解決と組版、バンドル内の `UIAppFonts` の実ファイルを検証する
 
 ## 構成
 
@@ -61,6 +65,7 @@
 | `Sources/CatalogView.swift` | 絵具カタログ（絵具図鑑タブ／質問からの選択） |
 | `Sources/ResultScreen.swift` | 診断結果・カレンダー／リマインダー／通知 |
 | `Sources/RetroTheme.swift` | レトロRPG風の色・二重枠・ボタン・ステージ |
+| `Sources/BundledFont.swift` | 同楔フォントの登録と PostScript 名の解決（CoreText） |
 | `Sources/UrumaruView.swift` | うるまるの描画（`.interpolation(.none)`・整数倍） |
 | `Sources/Urumaru.swift` | 9種の表情と選び方（Foundation のみ） |
 | `Sources/WorkRecord.swift` | 作品の記録と乾燥の計算、JSON保存の形（Foundation のみ） |
@@ -74,6 +79,8 @@
 | `Resources/Fonts` | DotGothic16（TTF）と OFL |
 | `scripts/ci-testflight.sh` | 自己テスト・アーカイブ・書き出し・TestFlight アップロードの本体 |
 | `scripts/selftest/main.swift` | カタログ・計算・作品記録・画像・フォントの自己テスト |
+| `scripts/selftest/TrueTypeFont.swift` | TTF の `name` / `cmap` テーブルを読むヘルパー（自己テスト用） |
+| `scripts/fontcheck/main.swift` | CoreText でフォント名解決と日本語組版を確かめる CI 用チェック |
 | `tools/extract_catalog.py` | 公式カタログPDFから全色データを抽出して `tools/catalog.json` を作る |
 | `tools/generate_catalog_swift.py` | `tools/catalog.json` から `Sources/HolbeinCatalog.swift` を生成する |
 | `tools/verify_catalog.py` | 抽出データとSwiftの全項目を突き合わせる検証 |
@@ -156,7 +163,9 @@ xcodebuild build -project OilDryingNavi.xcodeproj -scheme OilDryingNavi \
 
 ## TestFlight 配信
 
-`main` へ push すると GitHub Actions が `scripts/ci-testflight.sh` を実行し、自己テスト → アーカイブ → 書き出し → TestFlight へのアップロードまで進む。ビルド番号には `github.run_number` を使う。IPA に `DotGothic16-Regular.ttf` と `Assets.car` が入っていることも確認する。
+`main` へ push すると GitHub Actions が `scripts/ci-testflight.sh` を実行し、自己テスト → フォント解決チェック → アーカイブ → バンドル内フォント検証 → 書き出し → TestFlight へのアップロードまで進む。ビルド番号には `github.run_number` を使う。IPA に `DotGothic16-Regular.ttf` と `Assets.car` が入っていることも確認する。
+
+アップロード後はシミュレータで実際に起動してスクリーンショットを取り、下タブバーが下端に収まっているか（上部に中身が描かれているか）を自動判定してログに出す。
 
 必要なリポジトリ Secrets:
 

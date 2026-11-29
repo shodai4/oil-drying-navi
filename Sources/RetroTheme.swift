@@ -33,7 +33,8 @@ enum Retro {
     static let stageFloor = Color(hex: 0xCDB894)
 
     /// バンドルしたドット絵フォントの PostScript 名。
-    static let fontName = "DotGothic16-Regular"
+    /// 起動時に `BundledFont` が登録して実名を返すので、それをそのまま使う。
+    static var fontName: String { BundledFont.postScriptName }
 
     static func font(_ size: CGFloat) -> Font {
         .custom(fontName, size: size)

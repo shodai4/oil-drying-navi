@@ -28,10 +28,13 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             Retro.canvas.ignoresSafeArea()
-            tabContent
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    RetroTabBar(selection: $tab)
-                }
+            // タブバーは safeAreaInset ではなく VStack で下に置く。
+            // safeAreaInset だとバーの高さが無限に測られ、画面全体を占有して中身が高さ0に潰れる。
+            VStack(spacing: 0) {
+                tabContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                RetroTabBar(selection: $tab)
+            }
         }
         .environment(\.font, Retro.font(15))
         .environmentObject(store)
@@ -74,6 +77,11 @@ struct ContentView: View {
 struct RetroTabBar: View {
     @Binding var selection: AppTab
 
+    /// バーの高さ。必ず有限値にして、縦に伸びないようにする。
+    private let barHeight: CGFloat = 52
+    /// 仕切り線の高さ（指定しないと HStack の中で縦いっぱいに伸びる）。
+    private let dividerHeight: CGFloat = 28
+
     var body: some View {
         HStack(spacing: 0) {
             ForEach(AppTab.allCases) { item in
@@ -86,10 +94,11 @@ struct RetroTabBar: View {
                         }
                         Text(item.label)
                             .font(Retro.font(12))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                             .foregroundStyle(selection == item ? Retro.accent : Retro.inkSoft)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(selection == item ? Retro.accentSoft : Retro.panel)
                     .overlay(alignment: .top) {
                         Rectangle()
@@ -103,10 +112,14 @@ struct RetroTabBar: View {
                 if item != AppTab.allCases.last {
                     Rectangle()
                         .fill(Retro.frameSoft.opacity(0.45))
-                        .frame(width: 1)
+                        .frame(width: 1, height: dividerHeight)
                 }
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .frame(height: barHeight)
+        .background(Retro.panel)
         .background(Retro.panel.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) {
             VStack(spacing: 1) {
