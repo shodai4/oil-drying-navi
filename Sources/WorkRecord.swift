@@ -197,7 +197,7 @@ struct WorkRecord: Codable, Identifiable, Equatable {
 
     var listSubtitle: String {
         let remaining = remainingDays()
-        let colorText = mainColor.map { "\($0.name)・" } ?? ""
+        let colorText = mainColor.map { "（\($0.name)） " } ?? ""
         if remaining == 0 { return "\(colorText)乾いたよ" }
         return "\(colorText)あと \(remaining) 日"
     }

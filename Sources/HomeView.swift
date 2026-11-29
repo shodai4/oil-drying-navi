@@ -11,7 +11,7 @@ struct HomeView: View {
         return nearest.face()
     }
 
-    private var message: String {
+    private var statusLine: String {
         if store.works.isEmpty {
             return "乾燥中の作品はまだないよ。1枚目を登録してみよう。"
         }
@@ -40,8 +40,12 @@ struct HomeView: View {
                             .font(Retro.font(15))
                             .foregroundStyle(Retro.ink)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(message)
-                            .font(Retro.font(12))
+                        Text("乾燥中の作品も確認できるよ。")
+                            .font(Retro.font(15))
+                            .foregroundStyle(Retro.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(statusLine)
+                            .font(Retro.font(11))
                             .foregroundStyle(Retro.inkSoft)
                             .lineSpacing(3)
                             .fixedSize(horizontal: false, vertical: true)
