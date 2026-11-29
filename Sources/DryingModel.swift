@@ -15,6 +15,7 @@ enum DryingQuestion: CaseIterable {
     case pigment
     case thickness
     case environment
+    case finish
 
     var title: String {
         switch self {
@@ -23,11 +24,13 @@ enum DryingQuestion: CaseIterable {
         case .medium:
             return "使った画用液は？"
         case .pigment:
-            return "主な顔料は？"
+            return "使う絵具の色はどれ？"
         case .thickness:
             return "塗りの厚みは？"
         case .environment:
             return "部屋の状態は？"
+        case .finish:
+            return WorkFinish.overpaint.questionTitle
         }
     }
 
@@ -38,11 +41,13 @@ enum DryingQuestion: CaseIterable {
         case .medium:
             return "描きながら足した油やメディウム。"
         case .pigment:
-            return "画面の大部分を占める色で選ぶ。"
+            return "顔料によって乾く速さが変わる。"
         case .thickness:
             return "厚いほど、表面が乾いても中が残る。"
         case .environment:
             return "気温と湿気、風通し。"
+        case .finish:
+            return "乾いたあとの声かけを変えるよ。"
         }
     }
 
@@ -63,9 +68,9 @@ enum DryingQuestion: CaseIterable {
             ]
         case .pigment:
             return [
-                DryingOption(label: "速乾（土・コバルト）", factor: 0.6),
-                DryingOption(label: "標準", factor: 1.0),
-                DryingOption(label: "遅乾（白・黒・紅）", factor: 2.0)
+                DryingOption(label: "速乾（アンバー・コバルト系）", factor: 0.6),
+                DryingOption(label: "ふつう（ウルトラマリンなど）", factor: 1.0),
+                DryingOption(label: "遅乾（ホワイト・レーキ・黒系）", factor: 2.0)
             ]
         case .thickness:
             return [
@@ -79,6 +84,9 @@ enum DryingQuestion: CaseIterable {
                 DryingOption(label: "標準", factor: 1.0),
                 DryingOption(label: "暖かい・乾燥", factor: 0.7)
             ]
+        case .finish:
+            // 乾燥日数には影響しない（係数はすべて 1.0）。乾いたあとの案内だけを変える。
+            return WorkFinish.allCases.map { DryingOption(label: $0.label, factor: 1.0) }
         }
     }
 }

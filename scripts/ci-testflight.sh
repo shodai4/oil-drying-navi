@@ -17,9 +17,11 @@ echo "== Toolchain"
 xcodebuild -version
 ls -d /Applications/Xcode*.app || true
 
-echo "== Catalog self test（公式カタログ全色データと乾燥計算）"
+echo "== Catalog self test（公式カタログ全色データと乾燥計算・画面素材）"
 swiftc -O -o "$RUNNER_TEMP/catalog-selftest" \
-  Sources/HolbeinCatalog.swift Sources/DryingModel.swift scripts/selftest/main.swift
+  Sources/HolbeinCatalog.swift Sources/DryingModel.swift Sources/WorkRecord.swift \
+  Sources/PaintSwatch.swift Sources/CatalogFilter.swift Sources/Urumaru.swift \
+  scripts/selftest/main.swift
 "$RUNNER_TEMP/catalog-selftest"
 
 echo "== XcodeGen"
@@ -91,6 +93,13 @@ unzip -p "$IPA" "Payload/*.app/Info.plist" > "$RUNNER_TEMP/ipa-info.plist" || tr
 plutil -extract CFBundleIdentifier raw -o - "$RUNNER_TEMP/ipa-info.plist" || true
 plutil -extract CFBundleShortVersionString raw -o - "$RUNNER_TEMP/ipa-info.plist" || true
 plutil -extract CFBundleVersion raw -o - "$RUNNER_TEMP/ipa-info.plist" || true
+
+echo "== Bundled font and assets check"
+unzip -l "$IPA" | grep -q "Payload/${APP_NAME}.app/DotGothic16-Regular.ttf" \
+  || { echo "ERROR: DotGothic16-Regular.ttf is not in the app bundle"; exit 1; }
+unzip -l "$IPA" | grep -q "Payload/${APP_NAME}.app/Assets.car" \
+  || { echo "ERROR: Assets.car is not in the app bundle"; exit 1; }
+echo "DotGothic16-Regular.ttf / Assets.car: OK"
 
 echo "== Upload to TestFlight"
 xcrun altool --upload-app -f "$IPA" -t ios \

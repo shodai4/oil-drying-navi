@@ -1,95 +1,121 @@
 import SwiftUI
 
-// MARK: - 絵具を選ぶ
-
+/// ④ 絵具カタログ（ホルベイン）。絵具図鑑タブと、質問からの選択画面を兼ねる。
 struct CatalogView: View {
-    let onApply: ([HolbeinCatalog.Paint]) -> Void
+    @Binding var picks: [HolbeinCatalog.Paint]
+    var showsDecide: Bool = false
+    var onDecide: (() -> Void)? = nil
+    var onClose: (() -> Void)? = nil
+    var onStartFlow: (([HolbeinCatalog.Paint]) -> Void)? = nil
 
-    @Environment(\.dismiss) private var dismiss
     @State private var query = ""
-    @State private var selection: [HolbeinCatalog.Paint]
+    @State private var filter: DryingFilter = .all
 
-    init(picks: [HolbeinCatalog.Paint], onApply: @escaping ([HolbeinCatalog.Paint]) -> Void) {
-        self.onApply = onApply
-        _selection = State(initialValue: picks)
+    private var filtered: [HolbeinCatalog.Paint] {
+        HolbeinCatalog.search(query).filter { filter.matches($0) }
     }
 
-    private var results: [HolbeinCatalog.Paint] {
-        HolbeinCatalog.search(query)
+    private var isSearching: Bool {
+        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || filter != .all
+    }
+
+    private struct FamilyGroup: Identifiable {
+        let id: String
+        let colors: [HolbeinCatalog.Paint]
+    }
+
+    private var grouped: [FamilyGroup] {
+        HolbeinCatalog.families.compactMap { family in
+            let colors = filtered.filter { $0.family == family }
+            return colors.isEmpty ? nil : FamilyGroup(id: family, colors: colors)
+        }
     }
 
     var body: some View {
-        ZStack {
-            Color.naviBackground.ignoresSafeArea()
+        VStack(spacing: 0) {
+            header
+            searchField
+            filterRow
 
-            VStack(spacing: 0) {
-                header
-                searchField
-
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        if results.isEmpty {
-                            Text("この色名は見つかりませんでした。")
-                                .font(.system(size: 13))
-                                .foregroundStyle(Color.naviSub)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.top, 28)
-                        } else if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            ForEach(HolbeinCatalog.families, id: \.self) { family in
-                                let colors = HolbeinCatalog.of(family: family)
-                                if !colors.isEmpty {
-                                    familyHeader(family)
-                                    ForEach(colors) { color in
-                                        row(color)
-                                    }
-                                }
-                            }
-                        } else {
-                            ForEach(results) { color in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if filtered.isEmpty {
+                        Text("この色名は見つかりませんでした。")
+                            .font(Retro.font(12))
+                            .foregroundStyle(Retro.inkSoft)
+                            .padding(.top, 24)
+                    } else if isSearching {
+                        ForEach(filtered) { color in
+                            row(color)
+                        }
+                    } else {
+                        ForEach(grouped) { group in
+                            Text(group.id)
+                                .font(Retro.font(11))
+                                .foregroundStyle(Retro.inkSoft)
+                                .padding(.top, 14)
+                                .padding(.bottom, 4)
+                            ForEach(group.colors) { color in
                                 row(color)
                             }
                         }
                     }
-                    .padding(.bottom, 24)
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .scrollDismissesKeyboard(.immediately)
-
-                footer
+                .padding(.bottom, 16)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 10)
-            .padding(.bottom, 12)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.immediately)
+
+            footer
         }
-        .tint(Color.naviAccent)
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .background(Retro.canvas)
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("絵具を選ぶ")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(Color.naviInk)
-                Spacer()
-                Button("閉じる") { dismiss() }
-                    .font(.system(size: 14))
-                    .foregroundStyle(Color.naviSub)
+        ScreenTopBar(title: "絵具カタログ（ホルベイン）") {
+            HStack(spacing: 10) {
+                if showsDecide {
+                    Button {
+                        onDecide?()
+                    } label: {
+                        Text("決定(\(picks.count))")
+                            .font(Retro.font(13))
+                            .foregroundStyle(picks.isEmpty ? Retro.inkSoft : Retro.accent)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .overlay(
+                                Rectangle().strokeBorder(
+                                    picks.isEmpty ? Retro.frameSoft.opacity(0.5) : Retro.accent,
+                                    lineWidth: 1.4
+                                )
+                            )
+                    }
+                    .buttonStyle(RetroPressStyle())
+                    .disabled(picks.isEmpty)
+                }
+                if let onClose {
+                    Button(action: onClose) {
+                        Text("× 閉じる")
+                            .font(Retro.font(12))
+                            .foregroundStyle(Retro.inkSoft)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            Text("ホルベイン公式カタログ \(HolbeinCatalog.version)・全\(HolbeinCatalog.all.count)色")
-                .font(.system(size: 12))
-                .foregroundStyle(Color.naviSub)
         }
-        .padding(.bottom, 12)
+        .padding(.bottom, 8)
     }
 
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13))
-                .foregroundStyle(Color.naviSub)
-            TextField("色名・品番・顔料記号で探す", text: $query)
-                .font(.system(size: 15))
-                .foregroundStyle(Color.naviInk)
+                .foregroundStyle(Retro.inkSoft)
+            TextField("絵具名で探す...", text: $query)
+                .font(Retro.font(14))
+                .foregroundStyle(Retro.ink)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
@@ -97,199 +123,132 @@ struct CatalogView: View {
                 Button {
                     query = ""
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Color.naviLine)
+                    Text("×")
+                        .font(Retro.font(14))
+                        .foregroundStyle(Retro.inkSoft)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.white.opacity(0.65))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.naviLine, lineWidth: 1)
-        )
-        .padding(.bottom, 6)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 10)
+        .background(Retro.panel)
+        .overlay(Rectangle().strokeBorder(Retro.frame, lineWidth: 1.4))
+        .padding(.bottom, 8)
     }
 
-    private func familyHeader(_ family: String) -> some View {
-        Text(family)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(Color.naviSub)
-            .padding(.top, 18)
-            .padding(.bottom, 4)
+    private var filterRow: some View {
+        HStack(spacing: 6) {
+            ForEach(DryingFilter.allCases) { item in
+                RetroChip(title: item.label, selected: filter == item) {
+                    filter = item
+                }
+            }
+        }
+        .padding(.bottom, 8)
     }
 
     private func row(_ color: HolbeinCatalog.Paint) -> some View {
-        let selected = selection.contains(color)
+        let selected = picks.contains(color)
         return Button {
-            withAnimation(.easeInOut(duration: 0.15)) {
-                toggle(color)
-            }
+            toggle(color)
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 15))
-                        .foregroundStyle(selected ? Color.naviAccent : Color.naviLine)
+            HStack(spacing: 10) {
+                Rectangle()
+                    .fill(Color(hex: PaintSwatch.colorValue(for: color)))
+                    .frame(width: 26, height: 26)
+                    .overlay(Rectangle().strokeBorder(Retro.frame, lineWidth: 1))
+
+                VStack(alignment: .leading, spacing: 2) {
                     Text(color.name)
-                        .font(.system(size: 15))
-                        .foregroundStyle(Color.naviInk)
+                        .font(Retro.font(14))
+                        .foregroundStyle(Retro.ink)
                         .multilineTextAlignment(.leading)
-                    Spacer(minLength: 6)
-                    Text("\(color.dryingClass)（\(color.dryingDays)日）")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.naviSub)
+                    Text("乾燥: \(DryingFilter.label(for: color))（\(color.dryingDays)日前後）")
+                        .font(Retro.font(11))
+                        .foregroundStyle(Retro.inkSoft)
                 }
 
-                Text(shortLine(color))
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.naviSub)
-                    .padding(.leading, 25)
-                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 4)
 
-                if selected {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if !color.opacity.isEmpty {
-                            infoLine("透明性", color.opacity)
-                        }
-                        infoLine("耐光性", color.permanencyText)
-                        infoLine("使用顔料", color.pigments.joined(separator: " "))
-                        infoLine("品番", refsText(color))
-                        infoLine("価格", priceText(color))
-                        if !color.traditional.isEmpty {
-                            infoLine("岩絵具", color.traditional)
-                        }
-                        if color.needsSulfideCaution {
-                            Text("硫化物を含むため、シルバーホワイトとの混色は避けてください。")
-                                .font(.system(size: 12))
-                                .foregroundStyle(Color.naviWarn)
-                                .lineSpacing(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(.top, 2)
-                        }
+                ZStack {
+                    Rectangle()
+                        .fill(selected ? Retro.accent : Retro.panel)
+                        .frame(width: 20, height: 20)
+                        .overlay(Rectangle().strokeBorder(Retro.frame, lineWidth: 1))
+                    if selected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Retro.panel)
                     }
-                    .padding(.top, 4)
-                    .padding(.leading, 25)
-                    .padding(.bottom, 4)
                 }
             }
-            .padding(.vertical, 12)
+            .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .overlay(alignment: .bottom) {
                 Rectangle()
-                    .fill(Color.naviLine.opacity(0.6))
-                    .frame(height: 0.6)
+                    .fill(Retro.frameSoft.opacity(0.35))
+                    .frame(height: 1)
             }
         }
-        .buttonStyle(.plain)
-    }
-
-    private func shortLine(_ color: HolbeinCatalog.Paint) -> String {
-        var parts: [String] = []
-        if !color.pigments.isEmpty {
-            parts.append(color.pigments.joined(separator: " "))
-        }
-        if !color.opacity.isEmpty {
-            parts.append(color.opacity)
-        }
-        if !color.traditional.isEmpty {
-            parts.append(color.traditional)
-        }
-        return parts.joined(separator: " ・ ")
-    }
-
-    private func infoLine(_ label: String, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(label)
-                .font(.system(size: 12))
-                .foregroundStyle(Color.naviSub)
-                .frame(width: 52, alignment: .leading)
-            Text(value)
-                .font(.system(size: 12))
-                .foregroundStyle(Color.naviInk)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-    }
-
-    private func refsText(_ color: HolbeinCatalog.Paint) -> String {
-        var parts: [String] = []
-        if !color.refs10.isEmpty {
-            parts.append("10ml " + color.refs10.joined(separator: " "))
-        }
-        if !color.refs20.isEmpty {
-            parts.append("20ml " + color.refs20.joined(separator: " "))
-        }
-        if !color.refs40.isEmpty {
-            parts.append("40ml・110ml " + color.refs40.joined(separator: " "))
-        }
-        return parts.isEmpty ? "—" : parts.joined(separator: " ・ ")
-    }
-
-    private func priceText(_ color: HolbeinCatalog.Paint) -> String {
-        var parts: [String] = []
-        if let yen = HolbeinCatalog.price(size: "10ml", series: color.series) {
-            parts.append("10ml " + HolbeinCatalog.yenText(yen))
-        }
-        if let yen = HolbeinCatalog.price(size: "20ml", series: color.series) {
-            parts.append("20ml " + HolbeinCatalog.yenText(yen))
-        }
-        if let yen = HolbeinCatalog.price(size: "40ml", series: color.series) {
-            parts.append("40ml " + HolbeinCatalog.yenText(yen))
-        }
-        guard !parts.isEmpty else { return "—" }
-        return parts.joined(separator: " ・ ") + "（シリーズ\(color.series)）"
+        .buttonStyle(RetroPressStyle())
     }
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if selection.isEmpty {
-                Text("混色や重ね塗りにする色を選ぶと、いちばん乾きの遅い色で計算します。")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.naviSub)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text(selection.map { $0.name }.joined(separator: "、"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.naviSub)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        RetroPanel(fill: Retro.panelWarm, padding: 8) {
+            HStack(spacing: 8) {
+                UrumaruView(face: picks.isEmpty ? .think : .cheer, size: 96)
 
-            Button {
-                onApply(selection)
-                dismiss()
-            } label: {
-                Text(selection.isEmpty ? "色を選んでください" : "この\(selection.count)色で計算")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(selection.isEmpty ? Color.naviSub : Color.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(selection.isEmpty ? Color.naviLine.opacity(0.5) : Color.naviAccent)
-                    )
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(picks.isEmpty ? "まだ選んでいないよ" : "\(picks.count)色 選択中！")
+                        .font(Retro.font(13))
+                        .foregroundStyle(picks.isEmpty ? Retro.inkSoft : Retro.ink)
+                    Text("乾きは『遅い方』に合わせるよ")
+                        .font(Retro.font(11))
+                        .foregroundStyle(Retro.inkSoft)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if let onStartFlow {
+                        Button {
+                            onStartFlow(picks)
+                        } label: {
+                            Text("この \(picks.count) 色で登録する")
+                                .font(Retro.font(12))
+                                .foregroundStyle(picks.isEmpty ? Retro.inkSoft.opacity(0.6) : Retro.accent)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(picks.isEmpty ? Retro.canvasDeep : Retro.accentSoft)
+                                .overlay(
+                                    Rectangle().strokeBorder(
+                                        picks.isEmpty ? Retro.frameSoft.opacity(0.4) : Retro.accent,
+                                        lineWidth: 1.2
+                                    )
+                                )
+                        }
+                        .buttonStyle(RetroPressStyle())
+                        .disabled(picks.isEmpty)
+                    }
+                }
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
-            .disabled(selection.isEmpty)
         }
-        .padding(.top, 10)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
     }
 
     private func toggle(_ color: HolbeinCatalog.Paint) {
-        if let index = selection.firstIndex(of: color) {
-            selection.remove(at: index)
+        if let index = picks.firstIndex(of: color) {
+            picks.remove(at: index)
         } else {
-            selection.append(color)
+            picks.append(color)
         }
     }
+}
+
+#Preview {
+    CatalogView(picks: .constant([]))
+        .environment(\.font, Retro.font(15))
+        .background(Retro.canvas)
 }

@@ -131,8 +131,188 @@ if let cadmium = paint("カドミウム レッド"), let phthalo = paint("フタ
     check(kusakabe.touchDays == 3, "メーカー係数の計算: \(kusakabe.touchDays)")
 }
 
+// MARK: - 画面の素材（うるまる9種・ロゴ・ドット絵フォント）
+
+let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+
+func fileData(_ relative: String) -> Data? {
+    try? Data(contentsOf: root.appendingPathComponent(relative))
+}
+
+/// PNG の幅と高さ（IHDR チャンク）。
+func pngSize(_ data: Data) -> (width: Int, height: Int)? {
+    let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+    guard data.count > 24 else { return nil }
+    for (index, byte) in signature.enumerated() where data[index] != byte {
+        return nil
+    }
+    func be32(_ offset: Int) -> Int {
+        (Int(data[offset]) << 24) | (Int(data[offset + 1]) << 16)
+            | (Int(data[offset + 2]) << 8) | Int(data[offset + 3])
+    }
+    return (be32(16), be32(20))
+}
+
+func assetPNG(_ name: String) -> Data? {
+    let directory = "Resources/Assets.xcassets/\(name).imageset"
+    guard let contents = fileData(directory + "/Contents.json"),
+          let json = (try? JSONSerialization.jsonObject(with: contents)) as? [String: Any],
+          let images = json["images"] as? [[String: Any]],
+          let filename = images.first?["filename"] as? String else {
+        failures.append("アセットの Contents.json が読めない: \(name)")
+        return nil
+    }
+    guard let png = fileData(directory + "/" + filename) else {
+        failures.append("アセットの PNG がない: \(name)")
+        return nil
+    }
+    return png
+}
+
+check(UrumaruFace.allCases.count == 9, "うるまるの表情が9種ではない: \(UrumaruFace.allCases.count)")
+check(Set(UrumaruFace.allCases.map(\.sheetIndex)) == Set(0...8), "3×3シートの並び順が0〜8ではない")
+check(Set(UrumaruFace.allCases.map(\.assetName)).count == 9, "うるまるの画像名が重複している")
+
+for face in UrumaruFace.allCases {
+    guard let png = assetPNG(face.assetName), let size = pngSize(png) else { continue }
+    check(size.width == 96 && size.height == 96, "うるまるの画像が96×96ではない: \(face.assetName) \(size.width)×\(size.height)")
+}
+
+if let logo = assetPNG("oil_logo"), let size = pngSize(logo) {
+    check(size.width == 760 && size.height == 244, "タイトルロゴの画像サイズが違う: \(size.width)×\(size.height)")
+}
+
+// ドット絵フォント（DotGothic16 / SIL OFL 1.1）
+if let infoData = fileData("Resources/Info.plist"),
+   let plist = (try? PropertyListSerialization.propertyList(from: infoData, options: [], format: nil)) as? [String: Any] {
+    let fonts = plist["UIAppFonts"] as? [String] ?? []
+    check(fonts.contains("DotGothic16-Regular.ttf"), "Info.plist の UIAppFonts にドット絵フォントがない")
+} else {
+    failures.append("Info.plist が読めない")
+}
+
+/// 文字列を UTF-16BE のバイト列にする（フォントの name テーブル検索用）。
+func utf16BE(_ text: String) -> Data {
+    var bytes: [UInt8] = []
+    for unit in text.utf16 {
+        bytes.append(UInt8(unit >> 8))
+        bytes.append(UInt8(unit & 0xFF))
+    }
+    return Data(bytes)
+}
+
+if let font = fileData("Resources/Fonts/DotGothic16-Regular.ttf") {
+    check(font.count > 500_000, "フォントファイルが小さすぎる: \(font.count) bytes")
+    check(font.prefix(2) == Data([0x00, 0x01]), "フォントファイルが TrueType ではない")
+    check(font.range(of: utf16BE("DotGothic16")) != nil, "フォント名が見つからない")
+} else {
+    failures.append("Resources/Fonts/DotGothic16-Regular.ttf がない")
+}
+
+if let ymlData = fileData("project.yml"), let yml = String(data: ymlData, encoding: .utf8) {
+    check(yml.contains("Resources/Fonts"), "project.yml にフォントのパスがない")
+} else {
+    failures.append("project.yml が読めない")
+}
+
+// MARK: - 作品の記録
+
+var jst = Calendar(identifier: .gregorian)
+jst.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+
+func jstDate(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0) -> Date {
+    jst.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+}
+
+let baseDate = jstDate(2026, 12, 1)
+let record = WorkRecord(title: "風景画 S0号", result: plain, finish: .overpaint, createdAt: baseDate)
+check(record.touchDays == 3, "記録の指触乾燥が3日ではない: \(record.touchDays)")
+check(record.overpaintDays == 6, "記録の重ね塗りが6日ではない: \(record.overpaintDays)")
+check(record.varnishDays == 180, "記録のワニスが180日ではない: \(record.varnishDays)")
+check(record.dryDate(calendar: jst) == jstDate(2026, 12, 4), "指触乾燥の予定日が違う: \(record.dryDate(calendar: jst))")
+check(abs(record.progress(at: jstDate(2026, 12, 2, 12), calendar: jst) - 0.5) < 0.0001, "進捗が50%にならない")
+check(record.remainingDays(at: jstDate(2026, 12, 3, 12), calendar: jst) == 1, "残り1日にならない")
+check(record.remainingDays(at: jstDate(2026, 12, 4), calendar: jst) == 0, "予定日当日が残り0日にならない")
+check(record.progress(at: jstDate(2026, 12, 10), calendar: jst) == 1.0, "乾いたあとの進捗が100%にならない")
+check(record.titleText == "風景画 S0号", "作品名の表示")
+
+if let cadmium = paint("カドミウム レッド") {
+    let catalogRecord = WorkRecord(
+        title: "静物 F4号",
+        result: DryingResult(options: standard, catalogColors: [cadmium]),
+        finish: .varnish,
+        createdAt: baseDate
+    )
+    check(catalogRecord.touchDays == 5, "公式IVの色を選んだ記録が5日にならない: \(catalogRecord.touchDays)")
+    check(catalogRecord.mainColor?.name == "カドミウム レッド", "記録の代表色が違う")
+    check(catalogRecord.catalogColors.count == 1, "記録に選んだ色が残っていない")
+    check(catalogRecord.conditions.contains { $0.contains("カドミウム レッド") }, "記録の条件に色名がない")
+}
+
+// JSON 保存（UserDefaults に書く形）
+let encoder = JSONEncoder()
+encoder.dateEncodingStrategy = .iso8601
+let decoder = JSONDecoder()
+decoder.dateDecodingStrategy = .iso8601
+if let data = try? encoder.encode(record), let decoded = try? decoder.decode(WorkRecord.self, from: data) {
+    check(decoded == record, "作品記録の JSON 往復で内容が変わる")
+} else {
+    failures.append("作品記録を JSON にできない")
+}
+
+// MARK: - 表情の使い分け（9種すべてに届く）
+
+var faces = Set<UrumaruFace>()
+
+check(UrumaruFace.face(progress: 1.0, touchDays: 3, hasReminder: false, hasCrackRisk: false) == .happy, "乾いたら喜にならない")
+check(UrumaruFace.face(progress: 0.5, touchDays: 3, hasReminder: false, hasCrackRisk: true) == .surprised, "亀裂リスクで驚にならない")
+check(UrumaruFace.face(progress: 0.5, touchDays: 3, hasReminder: true, hasCrackRisk: false) == .cheer, "通知予約で応援にならない")
+check(UrumaruFace.face(progress: 0.2, touchDays: 14, hasReminder: false, hasCrackRisk: false) == .angry, "14日以上で怒にならない")
+check(UrumaruFace.face(progress: 0.2, touchDays: 10, hasReminder: false, hasCrackRisk: false) == .sad, "10日以上で哀にならない")
+check(UrumaruFace.face(progress: 0.2, touchDays: 6, hasReminder: false, hasCrackRisk: false) == .think, "6日以上で考にならない")
+check(UrumaruFace.face(progress: 0.2, touchDays: 2, hasReminder: false, hasCrackRisk: false) == .fun, "2日以内で楽にならない")
+check(UrumaruFace.face(progress: 0.2, touchDays: 4, hasReminder: false, hasCrackRisk: false) == .sleep, "乾きはじめで寝にならない")
+check(UrumaruFace.face(progress: 0.6, touchDays: 4, hasReminder: false, hasCrackRisk: false) == .base, "順調なときに基本にならない")
+
+for touchDays in 0...20 {
+    for progress in [0.0, 0.2, 0.5, 0.99, 1.0] {
+        for reminder in [false, true] {
+            for crack in [false, true] {
+                faces.insert(UrumaruFace.face(progress: progress, touchDays: touchDays, hasReminder: reminder, hasCrackRisk: crack))
+            }
+        }
+    }
+}
+check(faces.count == UrumaruFace.allCases.count, "表情の使い分けが9種そろわない: \(faces.count)")
+
+// MARK: - 絵具カタログの絞り込みと色見本
+
+let fastCount = colors.filter { DryingFilter.category(for: $0) == .fast }.count
+let normalCount = colors.filter { DryingFilter.category(for: $0) == .normal }.count
+let slowCount = colors.filter { DryingFilter.category(for: $0) == .slow }.count
+check(fastCount == 43, "速乾の色数が43ではない: \(fastCount)")
+check(normalCount == 42, "ふつうの色数が42ではない: \(normalCount)")
+check(slowCount == 22, "遅乾の色数が22ではない: \(slowCount)")
+check(fastCount + normalCount + slowCount == colors.count, "絞り込みの合計が全色にならない")
+check(colors.allSatisfy { DryingFilter.all.matches($0) }, "すべての絞り込みで漏れる色がある")
+check(DryingFilter.label(for: colors[0]) == "速乾", "乾燥区分の表示")
+
+let hexes = colors.map { PaintSwatch.hex(for: $0) }
+check(hexes.allSatisfy { $0.count == 6 && $0.allSatisfy(\.isHexDigit) }, "色見本が RRGGBB になっていない")
+check(Set(hexes).count >= 80, "色見本の色が少なすぎる: \(Set(hexes).count)")
+if let silver = paint("シルバー") {
+    check(PaintSwatch.hex(for: silver) == "B9BCC0", "シルバーの色見本: \(PaintSwatch.hex(for: silver))")
+}
+if let gold = paint("ゴールド") {
+    check(PaintSwatch.hex(for: gold) == "C9A227", "ゴールドの色見本: \(PaintSwatch.hex(for: gold))")
+}
+if let antique = paint("アンティーク ブルー No.2") {
+    check(PaintSwatch.hex(for: antique) == "4C6B8C", "アンティークカラーの色見本: \(PaintSwatch.hex(for: antique))")
+}
+check(HolbeinCatalog.paint(id: colors[0].id)?.name == colors[0].name, "品番から絵具を引けない")
+
 if failures.isEmpty {
-    print("カタログ自己テスト PASS（\(colors.count)色）")
+    print("カタログ自己テスト PASS（\(colors.count)色・うるまる\(UrumaruFace.allCases.count)種・ドット絵フォント・作品記録）")
 } else {
     for failure in failures {
         print("FAIL: \(failure)")

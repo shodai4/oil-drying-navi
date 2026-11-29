@@ -1,12 +1,52 @@
 # 油絵・乾燥予測ナビ
 
-油絵の具が乾くまでの目安を、5つの質問から見積もるiOSアプリ。
+油絵の具が乾くまでの目安を、6つの質問から見積もるiOSアプリ。レトロRPG風の画面で、マスコット「うるまる」が乾燥ペースに合わせて表情を変える。
 
 - 指触乾燥（表面に触れて絵の具が指につかない）
 - 重ね塗りができるころ
 - ワニスで保護できるころ
 
-結果画面から、指触乾燥の日を iOS カレンダー・リマインダー・Google カレンダーに登録できる。端末のローカル通知によるリマインドも予約できる。作品名（任意）を入れておくと、どの絵の予定かがタイトルで分かる。
+結果画面から、指触乾燥の日を iOS カレンダー・リマインダー・Google カレンダーに登録できる。端末のローカル通知によるリマインドも予約できる。登録した作品は「作品一覧」に残り、残り日数と進捗バーで乾き具合が分かる。
+
+## 画面
+
+下タブ（`作品一覧` / `新規登録` / `絵具図鑑`）は全画面で常設。
+
+| 画面 | 内容 |
+| --- | --- |
+| 作品一覧（起動時） | ドット絵のタイトルロゴ、アトリエのステージにうるまる、RPG風のメッセージ枠、「新しく作品を登録する」、乾燥中の作品一覧（作品名・色・残り日数・進捗バー。タップで診断結果） |
+| 作品名 | 作品名の入力（空欄なら自動命名）、よく使うサイズ（`S0号` `F3号` `F4号` `F6号`）のワンタップ追記、「この名前で次へ進む」「名前を自動にして進む」 |
+| 質問（STEP 1/6〜6/6） | STEPゲージ（四角ドット）＋ステージのうるまる＋二重枠の選択肢。STEP 3 では「絵具名から選ぶ（ホルベイン）」から絵具カタログを開ける |
+| 絵具カタログ（ホルベイン） | 検索、`すべて` / `速乾` / `ふつう` / `遅乾` の絞り込み、全107色の色見本＋乾燥区分＋複数選択。下部にうるまる付きのメッセージ枠（「○色 選択中！」）。新規登録から開いたときは右上の「決定(N)」で質問に戻る |
+| 診断結果 | 指触乾燥の目安と予定日、乾燥進捗バー、うるまる、アドバイス、次の重ね塗り／完全乾燥（ニス）／選んだ絵具、リマインド通知の予約、Googleカレンダー登録 |
+
+### うるまる（9種）
+
+`Resources/Assets.xcassets/urumaru_<name>.imageset` に96×96pxの透過PNG。SwiftUIでは `.interpolation(.none)` と `frame(width: 96/192, height: 96/192)` の整数倍指定で、ドットを潰さずに描く。
+
+| アセット | 表情 | 使うところ |
+| --- | --- | --- |
+| `urumaru_base` | 基本 | 順調な乾燥、何も登録していない作品一覧 |
+| `urumaru_happy` | 喜 | 乾ききった結果、作品名を入力しはじめたとき |
+| `urumaru_angry` | 怒 | 14日以上かかる見込み |
+| `urumaru_sad` | 哀 | 10〜13日かかる見込み |
+| `urumaru_fun` | 楽 | 2日以内で乾く見込み、STEP 6/6 |
+| `urumaru_sleep` | 寝 | 乾きはじめ（進捗34%未満） |
+| `urumaru_surprised` | 驚 | 亀裂・剥離のリスクがある組み合わせ |
+| `urumaru_think` | 考 | 6〜9日かかる見込み、質問中、絵具をまだ選んでいないカタログ |
+| `urumaru_cheer` | 応援 | 通知を予約済み、絵具を選んだカタログ |
+
+表情の選び方は `UrumaruFace.face(progress:touchDays:hasReminder:hasCrackRisk:)` に集約し、自己テストで9種すべてに届くことを確認している。
+
+### フォント
+
+ドット絵フォントの **DotGothic16**（PostScript名 `DotGothic16-Regular`、SIL Open Font License 1.1、Fontworks）を同梱し、全画面のテキストに使う。
+
+- `Resources/Fonts/DotGothic16-Regular.ttf`
+- `Resources/Fonts/OFL.txt`（ライセンス全文）
+- `Resources/Info.plist` の `UIAppFonts` に登録
+- `project.yml` の `sources` に `Resources/Fonts`（`buildPhase: resources`）を追加
+- フォントに含まれない `▶` `◀` は `PixelArrow`（SwiftUI の `Shape`）で描く
 
 ## 構成
 
@@ -14,14 +54,26 @@
 | --- | --- |
 | `project.yml` | XcodeGen 定義（Bundle ID: `com.shodai4.oildryingnavi`、iOS 17.0+） |
 | `Sources/OilDryingNaviApp.swift` | アプリのエントリポイント |
-| `Sources/ContentView.swift` | 質問・結果・カレンダー／リマインダー／通知 |
+| `Sources/ContentView.swift` | ルート（下タブ・画面の出し分け） |
+| `Sources/HomeView.swift` | 作品一覧（ホーム） |
+| `Sources/NewWorkView.swift` | 作品名と質問（STEP 1/6〜6/6） |
+| `Sources/NewWorkFlow.swift` | 新規登録の流れ（作品名 → 質問 → 結果） |
+| `Sources/CatalogView.swift` | 絵具カタログ（絵具図鑑タブ／質問からの選択） |
+| `Sources/ResultScreen.swift` | 診断結果・カレンダー／リマインダー／通知 |
+| `Sources/RetroTheme.swift` | レトロRPG風の色・二重枠・ボタン・ステージ |
+| `Sources/UrumaruView.swift` | うるまるの描画（`.interpolation(.none)`・整数倍） |
+| `Sources/Urumaru.swift` | 9種の表情と選び方（Foundation のみ） |
+| `Sources/WorkRecord.swift` | 作品の記録と乾燥の計算、JSON保存の形（Foundation のみ） |
+| `Sources/WorkStore.swift` | 作品の保存（UserDefaults） |
+| `Sources/PaintSwatch.swift` | 絵具の色見本（顔料から近似色を作る） |
+| `Sources/CatalogFilter.swift` | 速乾／ふつう／遅乾の絞り込み |
 | `Sources/DryingModel.swift` | 質問の係数と乾燥日数の計算 |
 | `Sources/HolbeinCatalog.swift` | ホルベイン公式カタログ全107色のデータ（生成ファイル） |
-| `Sources/CatalogView.swift` | 絵具名から選ぶ画面（検索・色の詳細） |
-| `Resources/Info.plist` | アプリの設定（暗号化の申告、カレンダー・リマインダーの利用目的） |
-| `Resources/Assets.xcassets` | アプリアイコン（AppIcon 1024px） |
-| `scripts/ci-testflight.sh` | カタログ自己テスト・アーカイブ・書き出し・TestFlight アップロードの本体 |
-| `scripts/selftest/main.swift` | カタログ全色と乾燥計算の自己テスト |
+| `Resources/Info.plist` | アプリの設定（フォント・暗号化の申告・カレンダー／リマインダーの利用目的） |
+| `Resources/Assets.xcassets` | アプリアイコン、タイトルロゴ、うるまる9種 |
+| `Resources/Fonts` | DotGothic16（TTF）と OFL |
+| `scripts/ci-testflight.sh` | 自己テスト・アーカイブ・書き出し・TestFlight アップロードの本体 |
+| `scripts/selftest/main.swift` | カタログ・計算・作品記録・画像・フォントの自己テスト |
 | `tools/extract_catalog.py` | 公式カタログPDFから全色データを抽出して `tools/catalog.json` を作る |
 | `tools/generate_catalog_swift.py` | `tools/catalog.json` から `Sources/HolbeinCatalog.swift` を生成する |
 | `tools/verify_catalog.py` | 抽出データとSwiftの全項目を突き合わせる検証 |
@@ -31,28 +83,18 @@
 
 指触乾燥日数 = `max(1, round(3.0 × 各係数の積))` 日。
 
-| 質問 | 選択肢と係数 |
-| --- | --- |
-| 下地 | 吸収性（膠・石膏）0.7 / 標準（麻・綿）1.0 / 非吸収（油性）1.3 |
-| 画用液 | アルキド樹脂 0.4 / リンシード 1.0 / ポピー・スタンド 1.6 / 揮発性のみ 0.3 |
-| 主な顔料 | 速乾（土・コバルト）0.6 / 標準 1.0 / 遅乾（白・黒・紅）2.0 |
-| 塗りの厚み | 薄塗り 0.6 / 標準 1.0 / 厚塗り 2.5 |
-| 部屋の状態 | 寒い・湿気 1.4 / 標準 1.0 / 暖かい・乾燥 0.7 |
+| STEP | 質問 | 選択肢と係数 |
+| --- | --- | --- |
+| 1 | 下地 | 吸収性（膠・石膏）0.7 / 標準（麻・綿）1.0 / 非吸収（油性）1.3 |
+| 2 | 画用液 | アルキド樹脂 0.4 / リンシード 1.0 / ポピー・スタンド 1.6 / 揮発性のみ 0.3 |
+| 3 | 使う絵具の色 | 速乾（アンバー・コバルト系）0.6 / ふつう（ウルトラマリンなど）1.0 / 遅乾（ホワイト・レーキ・黒系）2.0 |
+| 4 | 塗りの厚み | 薄塗り 0.6 / 標準 1.0 / 厚塗り 2.5 |
+| 5 | 部屋の状態 | 寒い・湿気 1.4 / 標準 1.0 / 暖かい・乾燥 0.7 |
+| 6 | このあと、どうする | 重ね塗りを続ける / ニスで仕上げる / 乾かして保管する（係数はすべて 1.0。乾いたあとのアドバイスだけを変える） |
 
 重ね塗りは指触乾燥の2倍、ワニス保護は指触乾燥×60日を30〜180日の範囲に収めた目安。吸収性の下地に揮発性の画用液だけを使った場合は、亀裂・剥離への注意を表示する。
 
-「主な顔料」の質問では、色名・品番・顔料記号から公式カタログの色を選べる（後述）。選ぶとその色の実測日数を基準に計算し、結果画面の「メーカー（任意）」は公式値を使うため表示だけになる（係数は重ねない）。
-
-結果画面の「メーカー（任意）」で、絵の具の乾きやすさを微調整できる（選ぶとその場で再計算）。
-
-| メーカー | 係数 |
-| --- | --- |
-| 指定なし | 1.0 |
-| ホルベイン（ややゆっくり） | 1.1 |
-| クサカベ（標準〜やや早め） | 0.9 |
-| マツダ（やや早め） | 0.85 |
-| ウィンザー＆ニュートン（標準） | 1.0 |
-| 水可溶性（DUOなど・やや早め） | 0.85 |
+STEP 3 では、色名・品番・顔料記号から公式カタログの色を選べる。選ぶとその色の実測日数を基準に計算し、何色か選んだときは、いちばん乾きの遅い色に合わせる（メーカー係数は重ねない）。
 
 ## 公式カタログ（ホルベイン 全107色）
 
@@ -61,6 +103,7 @@
 | 項目 | 内容 |
 | --- | --- |
 | 乾燥所要日数 | Ⅰ（2日前後かそれ以下）／Ⅱ（3日前後）／Ⅲ（4日前後）／Ⅳ（5日前後） |
+| 絞り込み | 速乾＝Ⅰ、ふつう＝Ⅱ・Ⅲ、遅乾＝Ⅳ |
 | 透明性 | 透明／半透明／半不透明／不透明（ゴールド・シルバーはカタログに記載なし） |
 | 耐光性 | ＊〜＊＊＊＊ |
 | 混色記号 | N は硫化物を含むため、シルバーホワイトとの混色を避ける |
@@ -69,7 +112,7 @@
 | 品番・シリーズ | 10ml／20ml／40ml／110ml の品番と、価格のシリーズ記号 A〜L |
 | 価格 | 2026年11月2日現在の税込価格（20ml は A 550円〜I 5,060円） |
 
-選んだ色は `乾燥日数 ÷ 3` を「主な顔料」の係数として使う。ほかの4問が標準なら、公式の日数がそのまま出る。何色か選んだときは、いちばん乾きの遅い色に合わせる。
+色見本は、カタログにRGBの記載がないため、使用顔料（C.I. 名）ごとの代表色から作った近似色（`Sources/PaintSwatch.swift`）。白を含む色は白を多めに混ぜ、金属色とアンティークカラーは個別の色を持つ。写真と厳密には一致しない。
 
 ## テスト
 
@@ -77,20 +120,31 @@
 python3 tools/verify_catalog.py
 
 swiftc -O -o /tmp/catalog-selftest \
-  Sources/HolbeinCatalog.swift Sources/DryingModel.swift scripts/selftest/main.swift
+  Sources/HolbeinCatalog.swift Sources/DryingModel.swift Sources/WorkRecord.swift \
+  Sources/PaintSwatch.swift Sources/CatalogFilter.swift Sources/Urumaru.swift \
+  scripts/selftest/main.swift
 /tmp/catalog-selftest
 ```
 
-`verify_catalog.py` は `tools/catalog.json` と `Sources/HolbeinCatalog.swift` の全項目（色名・乾燥区分・透明性・耐光性・混色記号・使用顔料・品番・価格）を突き合わせ、画面文言に絵文字がないことも確認する。自己テストは CI（`scripts/ci-testflight.sh`）がアーカイブ前に必ず実行する。
+`verify_catalog.py` は `tools/catalog.json` と `Sources/HolbeinCatalog.swift` の全項目（色名・乾燥区分・透明性・耐光性・混色記号・使用顔料・品番・価格）を突き合わせ、画面文言に絵文字がないことも確認する。
+
+自己テストは次を確認する（CI がアーカイブ前に必ず実行する）。
+
+- 公式カタログ107色の全項目と検索、乾燥計算（既存の回帰テスト）
+- うるまる9種のアセット（Contents.json・96×96 PNG）とタイトルロゴ（760×244）
+- ドット絵フォント（Info.plist の `UIAppFonts`・TTF・`project.yml` のパス）
+- 作品記録の計算（指触乾燥日・予定日・進捗・残り日数）と JSON 往復
+- 表情の使い分けが9種すべてに届くこと
+- 絞り込みの内訳（速乾43・ふつう42・遅乾22）と色見本の形式
 
 ## 登録
 
 | 登録先 | タイトル | メモ |
 | --- | --- | --- |
-| iOSカレンダー | `油絵 指触乾燥目安`（作品名を入れた場合は `作品名：指触乾燥目安`） | 重ね塗り・ワニス目安と選んだ条件（メーカーを選んだ場合はメーカー名も） |
+| iOSカレンダー | `油絵 指触乾燥目安`（作品名がある場合は `作品名：指触乾燥目安`） | 重ね塗り・ワニス目安と選んだ条件 |
 | リマインダー | 同上（期日当日の10:00） | 同上 |
 | Googleカレンダー | 同上（テンプレートをブラウザで開く） | 同上 |
-| 通知 | `指触乾燥のころです`（作品名を入れた場合は `作品名：指触乾燥のころです`） | — |
+| 通知 | `指触乾燥のころです`（作品名がある場合は `作品名：指触乾燥のころです`） | — |
 
 ## ビルド
 
@@ -102,7 +156,7 @@ xcodebuild build -project OilDryingNavi.xcodeproj -scheme OilDryingNavi \
 
 ## TestFlight 配信
 
-`main` へ push すると GitHub Actions が `scripts/ci-testflight.sh` を実行し、アーカイブ → 書き出し → TestFlight へのアップロードまで進む。ビルド番号には `github.run_number` を使う。
+`main` へ push すると GitHub Actions が `scripts/ci-testflight.sh` を実行し、自己テスト → アーカイブ → 書き出し → TestFlight へのアップロードまで進む。ビルド番号には `github.run_number` を使う。IPA に `DotGothic16-Regular.ttf` と `Assets.car` が入っていることも確認する。
 
 必要なリポジトリ Secrets:
 
@@ -114,4 +168,3 @@ xcodebuild build -project OilDryingNavi.xcodeproj -scheme OilDryingNavi \
 | `APPLE_TEAM_ID` | チーム ID |
 
 App Store Connect: Apple ID `6837710186`／Bundle ID `com.shodai4.oildryingnavi`／TestFlight 内部グループ「開発テスト」。
-
