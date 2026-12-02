@@ -1,8 +1,9 @@
+import Foundation
 import SwiftUI
 
 /// 「新規登録」タブの流れ（作品名 → STEP 1/6〜6/6 → 結果）。
 final class NewWorkFlow: ObservableObject {
-    enum Stage {
+    enum Stage: Equatable {
         case name
         case questions
         case result
@@ -13,6 +14,7 @@ final class NewWorkFlow: ObservableObject {
     @Published var step = 0
     @Published var answers: [Int] = []
     @Published var picks: [HolbeinCatalog.Paint] = []
+    @Published var manufacturer: DryingManufacturer = .none
     @Published var finish: WorkFinish = .overpaint
     @Published var record: WorkRecord?
     @Published var showingCatalog = false
@@ -36,6 +38,7 @@ final class NewWorkFlow: ObservableObject {
         step = 0
         answers = []
         picks = []
+        manufacturer = .none
         finish = .overpaint
         record = nil
         showingCatalog = false
@@ -47,11 +50,27 @@ final class NewWorkFlow: ObservableObject {
         picks = colors
     }
 
-    /// 作品名の画面から質問へ。
-    func proceedFromName(autoNamed: Bool = false) {
+    /// 結果画面から、同じ作品名のまま次の層を登録する。
+    func startNextLayer(from previous: WorkRecord) {
+        reset()
+        title = previous.title
+    }
+
+    /// 作品名の画面へ戻る（入力した名前とサイズは残す）。
+    func backToName() {
+        stage = .name
+    }
+
+    /// 作品名の画面から質問へ。名前が空（サイズだけ）なら自動の名前を付ける。
+    func proceedFromName() {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if autoNamed || trimmed.isEmpty {
-            title = autoTitle
+        let name = SizeNotation.namePart(of: trimmed)
+        if name.isEmpty {
+            if let size = SizeNotation.token(in: trimmed) {
+                title = "\(autoTitle) \(size)"
+            } else {
+                title = autoTitle
+            }
         } else {
             title = trimmed
         }
@@ -119,7 +138,7 @@ final class NewWorkFlow: ObservableObject {
             guard answers.indices.contains(index), question.options.indices.contains(answers[index]) else { return }
             picked.append(question.options[answers[index]])
         }
-        let result = DryingResult(options: picked, catalogColors: picks)
+        let result = DryingResult(options: picked, manufacturer: manufacturer, catalogColors: picks)
         let record = WorkRecord(title: title, result: result, finish: finish)
         self.record = record
         store.add(record)

@@ -41,7 +41,7 @@ enum DryingQuestion: CaseIterable {
         case .medium:
             return "描きながら足した油やメディウム。"
         case .pigment:
-            return "顔料によって乾く速さが変わる。"
+            return "迷ったら一番乾きにくい色を1つ。"
         case .thickness:
             return "厚いほど、表面が乾いても中が残る。"
         case .environment:
@@ -55,34 +55,35 @@ enum DryingQuestion: CaseIterable {
         switch self {
         case .ground:
             return [
-                DryingOption(label: "吸収性（膠・石膏）", factor: 0.7),
-                DryingOption(label: "標準（麻・綿）", factor: 1.0),
-                DryingOption(label: "非吸収（油性）", factor: 1.3)
+                DryingOption(label: "吸収性（ジェッソ等・速乾）", factor: 0.7),
+                DryingOption(label: "標準（市販キャンバス）", factor: 1.0),
+                DryingOption(label: "非吸収（油性下地・遅乾）", factor: 1.3)
             ]
         case .medium:
             return [
-                DryingOption(label: "アルキド樹脂", factor: 0.4),
-                DryingOption(label: "リンシード", factor: 1.0),
-                DryingOption(label: "ポピー・スタンド", factor: 1.6),
-                DryingOption(label: "揮発性のみ", factor: 0.3)
+                DryingOption(label: "使っていない（絵具そのまま）", factor: 1.0),
+                DryingOption(label: "アルキド樹脂（クイックドライ等・速乾）", factor: 0.4),
+                DryingOption(label: "リンシード（調合油・標準）", factor: 1.0),
+                DryingOption(label: "ポピー／スタンド（遅乾）", factor: 1.6),
+                DryingOption(label: "揮発性のみ（テレピン等・亀裂注意）", factor: 0.3)
             ]
         case .pigment:
             return [
                 DryingOption(label: "速乾（アンバー・コバルト系）", factor: 0.6),
-                DryingOption(label: "ふつう（ウルトラマリンなど）", factor: 1.0),
-                DryingOption(label: "遅乾（ホワイト・レーキ・黒系）", factor: 2.0)
+                DryingOption(label: "ふつう（ウルトラマリン等）", factor: 1.0),
+                DryingOption(label: "遅乾（ホワイト・黒・レーキ系）", factor: 2.0)
             ]
         case .thickness:
             return [
-                DryingOption(label: "薄塗り", factor: 0.6),
-                DryingOption(label: "標準", factor: 1.0),
-                DryingOption(label: "厚塗り", factor: 2.5)
+                DryingOption(label: "薄塗り（下描き・グレーズ・速乾）", factor: 0.6),
+                DryingOption(label: "標準（筆あと少し）", factor: 1.0),
+                DryingOption(label: "厚塗り（盛り上げ・かなり遅乾）", factor: 2.5)
             ]
         case .environment:
             return [
-                DryingOption(label: "寒い・湿気", factor: 1.4),
-                DryingOption(label: "標準", factor: 1.0),
-                DryingOption(label: "暖かい・乾燥", factor: 0.7)
+                DryingOption(label: "寒い・湿気（冬・梅雨・15℃以下）", factor: 1.4),
+                DryingOption(label: "標準（20℃前後）", factor: 1.0),
+                DryingOption(label: "暖かい・乾燥（夏・風通し良）", factor: 0.7)
             ]
         case .finish:
             // 乾燥日数には影響しない（係数はすべて 1.0）。乾いたあとの案内だけを変える。

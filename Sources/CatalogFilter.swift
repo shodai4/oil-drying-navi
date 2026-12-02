@@ -38,3 +38,35 @@ enum DryingFilter: String, CaseIterable, Identifiable {
         category(for: paint).label
     }
 }
+
+/// 絵具図鑑の並び順。
+enum CatalogSort: String, CaseIterable, Identifiable {
+    case family
+    case fast
+    case slow
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .family: return "系統順"
+        case .fast: return "乾き速い順"
+        case .slow: return "乾き遅い順"
+        }
+    }
+
+    func sorted(_ colors: [HolbeinCatalog.Paint]) -> [HolbeinCatalog.Paint] {
+        switch self {
+        case .family:
+            return colors
+        case .fast:
+            return colors.sorted { lhs, rhs in
+                lhs.dryingDays == rhs.dryingDays ? lhs.name < rhs.name : lhs.dryingDays < rhs.dryingDays
+            }
+        case .slow:
+            return colors.sorted { lhs, rhs in
+                lhs.dryingDays == rhs.dryingDays ? lhs.name < rhs.name : lhs.dryingDays > rhs.dryingDays
+            }
+        }
+    }
+}

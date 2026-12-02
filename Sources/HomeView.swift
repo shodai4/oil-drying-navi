@@ -1,5 +1,20 @@
 import SwiftUI
 
+/// 作品一覧の並び替え。
+enum WorkListSort: String, CaseIterable, Identifiable {
+    case near
+    case newest
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .near: return "乾き近い順"
+        case .newest: return "登録新しい順"
+        }
+    }
+}
+
 /// ① 起動時の画面（ホーム／作品一覧タブ）。
 struct HomeView: View {
     @ObservedObject var store: WorkStore
@@ -8,6 +23,14 @@ struct HomeView: View {
 
     /// うるまるに話しかけた回数。nil のあいだは最初の案内文を出す。
     @State private var chatterIndex: Int?
+    @State private var sort: WorkListSort = .near
+
+    private var listedWorks: [WorkRecord] {
+        switch sort {
+        case .near: return store.sortedWorks
+        case .newest: return store.works.sorted { $0.createdAt > $1.createdAt }
+        }
+    }
 
     private var line: UrumaruLine? {
         UrumaruChatter.line(at: chatterIndex)
@@ -84,6 +107,14 @@ struct HomeView: View {
                     .foregroundStyle(Retro.inkSoft)
                     .padding(.top, 2)
 
+                HStack(spacing: 6) {
+                    ForEach(WorkListSort.allCases) { item in
+                        RetroChip(title: item.label, selected: sort == item) {
+                            sort = item
+                        }
+                    }
+                }
+
                 if store.works.isEmpty {
                     RetroPanel(fill: Retro.panelWarm, padding: 12) {
                         Text("登録した作品がここに並ぶよ。残り日数と進捗バーで、乾き具合がひと目で分かる。")
@@ -93,7 +124,7 @@ struct HomeView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
-                    ForEach(store.sortedWorks) { work in
+                    ForEach(listedWorks) { work in
                         workRow(work)
                     }
                 }
@@ -116,11 +147,22 @@ struct HomeView: View {
         } label: {
             RetroPanel(padding: 10) {
                 VStack(alignment: .leading, spacing: 7) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(spacing: 7) {
+                        if let color = work.mainColor {
+                            Rectangle()
+                                .fill(Color(hex: PaintSwatch.colorValue(for: color)))
+                                .frame(width: 12, height: 12)
+                                .overlay(Rectangle().strokeBorder(Retro.frame, lineWidth: 1))
+                        }
                         Text(work.titleText)
                             .font(Retro.font(13))
                             .foregroundStyle(Retro.ink)
                             .lineLimit(1)
+                        if work.reminderAt != nil {
+                            Image(systemName: "bell.fill")
+                                .font(.system(size: 9))
+                                .foregroundStyle(Retro.accent)
+                        }
                         Spacer(minLength: 4)
                         Text(work.listSubtitle)
                             .font(Retro.font(11))

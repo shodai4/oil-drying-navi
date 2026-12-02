@@ -44,6 +44,14 @@ struct WorkRecord: Codable, Identifiable, Equatable {
     var hasCrackRisk: Bool
     var conditions: [String]
     var reminderAt: Date?
+    /// 「もう乾いた！」で手動完了にしたか（古い保存データには無いので Optional）。
+    var manualDry: Bool?
+    /// 予定日の微調整（日）。
+    var dayOffset: Int?
+    /// カレンダー・リマインダー・Google への登録時刻（登録済みの目印）。
+    var calendarAt: Date?
+    var reminderListAt: Date?
+    var googleAt: Date?
 
     init(
         id: UUID = UUID(),
@@ -55,7 +63,12 @@ struct WorkRecord: Codable, Identifiable, Equatable {
         finish: WorkFinish,
         hasCrackRisk: Bool,
         conditions: [String] = [],
-        reminderAt: Date? = nil
+        reminderAt: Date? = nil,
+        manualDry: Bool? = nil,
+        dayOffset: Int? = nil,
+        calendarAt: Date? = nil,
+        reminderListAt: Date? = nil,
+        googleAt: Date? = nil
     ) {
         self.id = id
         self.title = title
@@ -67,6 +80,11 @@ struct WorkRecord: Codable, Identifiable, Equatable {
         self.hasCrackRisk = hasCrackRisk
         self.conditions = conditions
         self.reminderAt = reminderAt
+        self.manualDry = manualDry
+        self.dayOffset = dayOffset
+        self.calendarAt = calendarAt
+        self.reminderListAt = reminderListAt
+        self.googleAt = googleAt
     }
 
     init(title: String, result: DryingResult, finish: WorkFinish, createdAt: Date = Date()) {
@@ -105,17 +123,50 @@ struct WorkRecord: Codable, Identifiable, Equatable {
         max(1, Int((3.0 * baseProduct * manufacturerFactor).rounded()))
     }
 
-    var overpaintDays: Int { touchDays * 2 }
+    /// 「もう乾いた！」で手動完了にしたか。
+    var isManuallyDry: Bool { manualDry == true }
 
-    var varnishDays: Int { min(180, max(30, touchDays * 60)) }
+    /// 予定日の微調整（-1日 / +1日 / +3日）を反映した日数。
+    var adjustedTouchDays: Int { max(1, touchDays + (dayOffset ?? 0)) }
+
+    var overpaintDays: Int { adjustedTouchDays * 2 }
+
+    var varnishDays: Int { min(180, max(30, adjustedTouchDays * 60)) }
 
     var varnishText: String {
         let months = (Double(varnishDays) / 30.0 * 2).rounded() / 2
         let monthText = months == months.rounded()
             ? "\(Int(months))か月"
             : "\(Int(months))か月半"
-        return "約\(monthText)（\(varnishDays)日後）"
+        return "約\(monthText)（\(varnishDateText)）"
     }
+
+    private func daysAfterStart(_ days: Int, calendar: Calendar = .current) -> Date {
+        let start = calendar.startOfDay(for: createdAt)
+        return calendar.date(byAdding: .day, value: days, to: start) ?? start
+    }
+
+    /// 次の重ね塗りの予定日（登録日の0時から数える）。
+    func overpaintDate(calendar: Calendar = .current) -> Date {
+        daysAfterStart(overpaintDays, calendar: calendar)
+    }
+
+    func varnishDate(calendar: Calendar = .current) -> Date {
+        daysAfterStart(varnishDays, calendar: calendar)
+    }
+
+    func monthDayText(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ja_JP")
+        formatter.dateFormat = "M/d"
+        return formatter.string(from: date)
+    }
+
+    var overpaintDateText: String { "\(monthDayText(overpaintDate()))ごろ" }
+
+    var varnishDateText: String { "\(monthDayText(varnishDate()))ごろ" }
+
+    var overpaintText: String { "約\(overpaintDays)日後（\(overpaintDateText)）" }
 
     var conditionSummary: String {
         if !conditions.isEmpty {
@@ -126,12 +177,12 @@ struct WorkRecord: Codable, Identifiable, Equatable {
 
     /// 指触乾燥の予定日（登録日の0時から touchDays 日後）。
     func dryDate(calendar: Calendar = .current) -> Date {
-        let start = calendar.startOfDay(for: createdAt)
-        return calendar.date(byAdding: .day, value: touchDays, to: start) ?? start
+        daysAfterStart(adjustedTouchDays, calendar: calendar)
     }
 
     /// 乾燥の進み具合（0〜1）。
     func progress(at now: Date = Date(), calendar: Calendar = .current) -> Double {
+        if isManuallyDry { return 1 }
         let total = dryDate(calendar: calendar).timeIntervalSince(createdAt)
         guard total > 0 else { return 1 }
         let done = now.timeIntervalSince(createdAt) / total
@@ -144,6 +195,7 @@ struct WorkRecord: Codable, Identifiable, Equatable {
 
     /// 残り日数（切り上げ）。乾いたら0。
     func remainingDays(at now: Date = Date(), calendar: Calendar = .current) -> Int {
+        if isManuallyDry { return 0 }
         let seconds = dryDate(calendar: calendar).timeIntervalSince(now)
         if seconds <= 0 { return 0 }
         return Int(ceil(seconds / 86400))
@@ -154,7 +206,7 @@ struct WorkRecord: Codable, Identifiable, Equatable {
     func face(at now: Date = Date()) -> UrumaruFace {
         UrumaruFace.face(
             progress: progress(at: now),
-            touchDays: touchDays,
+            touchDays: adjustedTouchDays,
             hasReminder: reminderAt != nil,
             hasCrackRisk: hasCrackRisk
         )

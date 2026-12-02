@@ -94,7 +94,10 @@ check(HolbeinCatalog.search("存在しない色").isEmpty, "見つからない�
 check(HolbeinCatalog.search("カドミウム").count >= 8, "カドミウム系の検索結果が少ない")
 
 // 標準条件なら公式の日数がそのまま出る
-let standard = DryingQuestion.allCases.map { $0.options[1] }
+// 「使っていない」が画用液の先頭に入ったので、位置ではなく係数 1.0 の選択肢を標準とする。
+let standard = DryingQuestion.allCases.map { question in
+    question.options.first { $0.factor == 1.0 } ?? question.options[0]
+}
 let plain = DryingResult(options: standard)
 check(plain.touchDays == 3, "標準条件の目安が3日ではない: \(plain.touchDays)")
 

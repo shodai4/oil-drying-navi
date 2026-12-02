@@ -34,16 +34,31 @@ struct ContentView: View {
                 tabContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 RetroTabBar(selection: $tab)
+                BannerAdView()
+                    .frame(width: 320, height: BannerAdView.height)
+                    .frame(maxWidth: .infinity)
+                    .background(Retro.panel)
+                    .background(Retro.panel.ignoresSafeArea(edges: .bottom))
             }
         }
         .environment(\.font, Retro.font(15))
         .environmentObject(store)
         .environmentObject(flow)
         .tint(Retro.accent)
-        .sheet(item: $detail) { record in
-            ResultScreen(record: record, closeLabel: "閉じる") {
-                detail = nil
+        .onChange(of: flow.stage) { _, stage in
+            // 図鑑から登録をはじめて診断結果まで進んだら、図鑑側の選択は解除する。
+            if stage == .result {
+                catalogPicks = []
             }
+        }
+        .sheet(item: $detail) { record in
+            ResultScreen(record: record, closeLabel: "閉じる", onClose: {
+                detail = nil
+            }, onNextLayer: { previous in
+                detail = nil
+                flow.startNextLayer(from: previous)
+                tab = .newWork
+            })
         }
     }
 

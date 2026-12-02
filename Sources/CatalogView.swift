@@ -10,13 +10,23 @@ struct CatalogView: View {
 
     @State private var query = ""
     @State private var filter: DryingFilter = .all
+    @State private var sort: CatalogSort = .family
 
     private var filtered: [HolbeinCatalog.Paint] {
         HolbeinCatalog.search(query).filter { filter.matches($0) }
     }
 
+    private var ordered: [HolbeinCatalog.Paint] {
+        sort.sorted(filtered)
+    }
+
     private var isSearching: Bool {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || filter != .all
+    }
+
+    /// 系統ごとの見出しを出すのは、絞り込みも並び替えもしていないときだけ。
+    private var isGrouped: Bool {
+        sort == .family && !isSearching
     }
 
     private struct FamilyGroup: Identifiable {
@@ -36,6 +46,7 @@ struct CatalogView: View {
             header
             searchField
             filterRow
+            sortRow
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -44,11 +55,7 @@ struct CatalogView: View {
                             .font(Retro.font(12))
                             .foregroundStyle(Retro.inkSoft)
                             .padding(.top, 24)
-                    } else if isSearching {
-                        ForEach(filtered) { color in
-                            row(color)
-                        }
-                    } else {
+                    } else if isGrouped {
                         ForEach(grouped) { group in
                             Text(group.id)
                                 .font(Retro.font(11))
@@ -58,6 +65,10 @@ struct CatalogView: View {
                             ForEach(group.colors) { color in
                                 row(color)
                             }
+                        }
+                    } else {
+                        ForEach(ordered) { color in
+                            row(color)
                         }
                     }
                 }
@@ -145,6 +156,17 @@ struct CatalogView: View {
                 }
             }
         }
+        .padding(.bottom, 6)
+    }
+
+    private var sortRow: some View {
+        HStack(spacing: 6) {
+            ForEach(CatalogSort.allCases) { item in
+                RetroChip(title: item.label, selected: sort == item) {
+                    sort = item
+                }
+            }
+        }
         .padding(.bottom, 8)
     }
 
@@ -201,9 +223,27 @@ struct CatalogView: View {
                 UrumaruView(face: picks.isEmpty ? .think : .cheer, size: 96)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(picks.isEmpty ? "まだ選んでいないよ" : "\(picks.count)色 選択中！")
-                        .font(Retro.font(13))
-                        .foregroundStyle(picks.isEmpty ? Retro.inkSoft : Retro.ink)
+                    HStack(spacing: 6) {
+                        Text(picks.isEmpty ? "まだ選んでいないよ" : "\(picks.count)色 選択中！")
+                            .font(Retro.font(13))
+                            .foregroundStyle(picks.isEmpty ? Retro.inkSoft : Retro.ink)
+                        Spacer(minLength: 4)
+                        if !picks.isEmpty {
+                            Button {
+                                picks = []
+                            } label: {
+                                Text("選択解除")
+                                    .font(Retro.font(11))
+                                    .foregroundStyle(Retro.inkSoft)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .overlay(
+                                        Rectangle().strokeBorder(Retro.frameSoft.opacity(0.6), lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(RetroPressStyle())
+                        }
+                    }
                     Text("乾きは『遅い方』に合わせるよ")
                         .font(Retro.font(11))
                         .foregroundStyle(Retro.inkSoft)

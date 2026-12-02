@@ -1,5 +1,10 @@
 name: OilDryingNavi
 
+packages:
+  GoogleMobileAds:
+    url: https://github.com/googleads/swift-package-manager-google-mobile-ads.git
+    from: "11.0.0"
+
 options:
   bundleIdPrefix: com.shodai4
   deploymentTarget:
@@ -13,6 +18,9 @@ settings:
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     DEVELOPMENT_TEAM: 86WNUS2875
+    OTHER_LDFLAGS:
+      - "$(inherited)"
+      - "-ObjC"
 
 targets:
   OilDryingNavi:
@@ -24,6 +32,9 @@ targets:
       - path: Resources/Assets.xcassets
       - path: Resources/Fonts
         buildPhase: resources
+    dependencies:
+      - package: GoogleMobileAds
+        product: GoogleMobileAds
     settings:
       base:
         PRODUCT_NAME: OilDryingNavi

@@ -65,14 +65,22 @@ struct ResultScreen: View {
     @State private var status: String?
     @State private var alertKind: ResultAlert?
     @State private var eventStore = EKEventStore()
+    @State private var showsDeleteConfirm = false
 
     var closeLabel: String = "一覧へ"
     let onClose: () -> Void
+    var onNextLayer: ((WorkRecord) -> Void)?
 
-    init(record: WorkRecord, closeLabel: String = "一覧へ", onClose: @escaping () -> Void) {
+    init(
+        record: WorkRecord,
+        closeLabel: String = "一覧へ",
+        onClose: @escaping () -> Void,
+        onNextLayer: ((WorkRecord) -> Void)? = nil
+    ) {
         _current = State(initialValue: record)
         self.closeLabel = closeLabel
         self.onClose = onClose
+        self.onNextLayer = onNextLayer
     }
 
     private var dayText: String { current.shortDateText }
@@ -101,18 +109,15 @@ struct ResultScreen: View {
 
                 detailPanel
 
-                VStack(spacing: 8) {
-                    RetroButton(title: "リマインド通知を予約する", kind: .primary) {
-                        scheduleReminder()
-                    }
-                    RetroButton(title: "Googleカレンダーに登録する", showsArrow: false, kind: .secondary) {
-                        openGoogleCalendar()
-                    }
-                    HStack(spacing: 8) {
-                        smallAction("iOSカレンダーに登録", action: addToCalendar)
-                        smallAction("リマインダーに追加", action: addToReminder)
+                if let onNextLayer {
+                    RetroButton(title: "＋ 次の層を記録", kind: .primary) {
+                        onNextLayer(current)
                     }
                 }
+
+                adjustPanel
+
+                actionPanel
 
                 if let status {
                     Text(status)
@@ -138,6 +143,8 @@ struct ResultScreen: View {
                     .foregroundStyle(Retro.inkSoft)
                     .lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
+
+                deleteButton
             }
             .padding(.horizontal, 16)
             .padding(.top, 6)
@@ -159,18 +166,27 @@ struct ResultScreen: View {
         }
     }
 
+    // MARK: カード
+
     private var summaryCard: some View {
         RetroPanel(padding: 0) {
             HStack(alignment: .top, spacing: 4) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("指触乾燥の目安")
-                        .font(Retro.font(11))
-                        .foregroundStyle(Retro.inkSoft)
+                    HStack(spacing: 6) {
+                        Text("指触乾燥の目安")
+                            .font(Retro.font(11))
+                            .foregroundStyle(Retro.inkSoft)
+                        if current.isManuallyDry {
+                            Text("乾いた済み")
+                                .font(Retro.font(10))
+                                .foregroundStyle(Retro.blue)
+                        }
+                    }
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text("約")
                             .font(Retro.font(13))
                             .foregroundStyle(Retro.ink)
-                        Text("\(current.touchDays)")
+                        Text("\(current.adjustedTouchDays)")
                             .font(Retro.font(32))
                             .foregroundStyle(Retro.accent)
                         Text("日")
@@ -196,28 +212,48 @@ struct ResultScreen: View {
     private var detailPanel: some View {
         RetroPanel(padding: 12) {
             VStack(spacing: 10) {
-                RetroInfoRow(label: "次の重ね塗り", value: "約 \(current.overpaintDays) 日後")
+                RetroInfoRow(label: "次の重ね塗り", value: current.overpaintText)
                 RetroDivider()
                 RetroInfoRow(label: "完全乾燥（ニス）", value: current.varnishText)
                 RetroDivider()
-                HStack(spacing: 8) {
-                    Text("選んだ絵具")
+                colorsSection
+            }
+        }
+    }
+
+    private var colorsSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("選んだ絵具")
+                    .font(Retro.font(13))
+                    .foregroundStyle(Retro.inkSoft)
+                Spacer(minLength: 8)
+                if current.catalogColors.isEmpty {
+                    Text(current.manufacturer == .none ? "指定なし" : current.manufacturer.label)
                         .font(Retro.font(13))
+                        .foregroundStyle(Retro.ink)
+                } else {
+                    Text("\(current.catalogColors.count)色")
+                        .font(Retro.font(11))
                         .foregroundStyle(Retro.inkSoft)
-                    Spacer(minLength: 8)
-                    if let main = current.mainColor {
+                }
+            }
+            if !current.catalogColors.isEmpty {
+                ForEach(current.catalogColors) { color in
+                    HStack(spacing: 8) {
                         Rectangle()
-                            .fill(Color(hex: PaintSwatch.colorValue(for: main)))
+                            .fill(Color(hex: PaintSwatch.colorValue(for: color)))
                             .frame(width: 14, height: 14)
                             .overlay(Rectangle().strokeBorder(Retro.frame, lineWidth: 1))
-                        Text(main.name)
+                        Text(color.name)
                             .font(Retro.font(13))
                             .foregroundStyle(Retro.ink)
-                            .multilineTextAlignment(.trailing)
-                    } else {
-                        Text(current.manufacturer == .none ? "指定なし" : current.manufacturer.label)
-                            .font(Retro.font(13))
-                            .foregroundStyle(Retro.ink)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 4)
+                        Text(color.dryingText)
+                            .font(Retro.font(10))
+                            .foregroundStyle(Retro.inkSoft)
+                            .lineLimit(1)
                     }
                 }
                 if current.catalogColors.count > 1 {
@@ -230,15 +266,100 @@ struct ResultScreen: View {
         }
     }
 
-    private func smallAction(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
+    private var adjustPanel: some View {
+        RetroPanel(padding: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Text("予定日の調整")
+                        .font(Retro.font(11))
+                        .foregroundStyle(Retro.inkSoft)
+                    Spacer(minLength: 6)
+                    Text("指触乾燥 \(current.adjustedTouchDays)日")
+                        .font(Retro.font(11))
+                        .foregroundStyle(Retro.ink)
+                }
+                HStack(spacing: 6) {
+                    RetroChip(title: "-1日") { adjust(-1) }
+                    RetroChip(title: "+1日") { adjust(1) }
+                    RetroChip(title: "+3日") { adjust(3) }
+                }
+                RetroButton(
+                    title: current.isManuallyDry ? "乾燥中に戻す" : "乾いた済みにする",
+                    showsArrow: false,
+                    kind: .secondary
+                ) {
+                    toggleManualDry()
+                }
+            }
+        }
+    }
+
+    private var actionPanel: some View {
+        VStack(spacing: 8) {
+            RetroButton(
+                title: current.reminderAt == nil ? "リマインド通知を予約する" : "通知予約済み（もう一度予約する）",
+                kind: .primary
+            ) {
+                scheduleReminder()
+            }
+            Text("カレンダー・リマインダー")
                 .font(Retro.font(11))
                 .foregroundStyle(Retro.inkSoft)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 6) {
+                smallAction("Google", marked: current.googleAt != nil, action: openGoogleCalendar)
+                smallAction("iOSカレンダー", marked: current.calendarAt != nil, action: addToCalendar)
+                smallAction("リマインダー", marked: current.reminderListAt != nil, action: addToReminder)
+            }
+        }
+    }
+
+    private var deleteButton: some View {
+        Button {
+            showsDeleteConfirm = true
+        } label: {
+            Text("この作品を削除")
+                .font(Retro.font(12))
+                .foregroundStyle(Retro.warn)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity)
-                .background(Retro.panel)
-                .overlay(Rectangle().strokeBorder(Retro.frameSoft.opacity(0.8), lineWidth: 1))
+                .overlay(Rectangle().strokeBorder(Retro.warn.opacity(0.45), lineWidth: 1))
+        }
+        .buttonStyle(RetroPressStyle())
+        .alert("この作品を削除しますか？", isPresented: $showsDeleteConfirm) {
+            Button("削除する", role: .destructive) {
+                store.remove(id: current.id)
+                onClose()
+            }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("削除すると元に戻せません。")
+        }
+    }
+
+    private func smallAction(_ title: String, marked: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 3) {
+                if marked {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(Retro.accent)
+                }
+                Text(title)
+                    .font(Retro.font(11))
+                    .foregroundStyle(marked ? Retro.accent : Retro.inkSoft)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity)
+            .background(marked ? Retro.accentSoft : Retro.panel)
+            .overlay(
+                Rectangle().strokeBorder(
+                    marked ? Retro.accent : Retro.frameSoft.opacity(0.8),
+                    lineWidth: 1
+                )
+            )
         }
         .buttonStyle(RetroPressStyle())
     }
@@ -248,6 +369,23 @@ struct ResultScreen: View {
             get: { alertKind != nil },
             set: { if !$0 { alertKind = nil } }
         )
+    }
+
+    // MARK: 予定日の調整・手動完了
+
+    private func adjust(_ delta: Int) {
+        var updated = current
+        let minimum = 1 - updated.touchDays
+        updated.dayOffset = max(minimum, min(60, (updated.dayOffset ?? 0) + delta))
+        current = updated
+        store.update(updated)
+    }
+
+    private func toggleManualDry() {
+        var updated = current
+        updated.manualDry = !updated.isManuallyDry
+        current = updated
+        store.update(updated)
     }
 
     // MARK: 文言（View の外のスレッドから読まないよう、値は先に確定させる）
@@ -263,7 +401,7 @@ struct ResultScreen: View {
     }
 
     private func notesText(for record: WorkRecord) -> String {
-        var text = "重ね塗りは約\(record.overpaintDays)日後、ワニス保護は\(record.varnishText)。\n条件：\(record.conditionSummary)"
+        var text = "重ね塗りは\(record.overpaintText)、ワニス保護は\(record.varnishText)。\n条件：\(record.conditionSummary)"
         if !record.catalogColors.isEmpty {
             let names = record.catalogColors.map { "\($0.name)（\($0.dryingText)）" }.joined(separator: "、")
             text += "\n公式カタログ：\(names)"
@@ -280,6 +418,7 @@ struct ResultScreen: View {
         let notes = notesText(for: record)
         let calendar = Calendar.current
         let day = calendar.startOfDay(for: record.dryDate(calendar: calendar))
+        let workStore = store
 
         // EventKit の問い合わせはメインアクターの async で行い、@State は触らない。
         Task { @MainActor in
@@ -306,6 +445,10 @@ struct ResultScreen: View {
             event.notes = notes
             do {
                 try events.save(event, span: .thisEvent, commit: true)
+                var updated = record
+                updated.calendarAt = Date()
+                current = updated
+                workStore.update(updated)
                 status = "カレンダーに登録しました（\(record.shortDateText)）"
             } catch {
                 alertKind = .calendarFailed
@@ -322,6 +465,7 @@ struct ResultScreen: View {
         let notes = notesText(for: record)
         let calendar = Calendar.current
         let fireDate = ReminderSchedule.fireDate(on: record.dryDate(calendar: calendar), calendar: calendar)
+        let workStore = store
 
         Task { @MainActor in
             do {
@@ -355,6 +499,10 @@ struct ResultScreen: View {
             }
             do {
                 try events.save(reminder, commit: true)
+                var updated = record
+                updated.reminderListAt = Date()
+                current = updated
+                workStore.update(updated)
                 status = "リマインダーに追加しました（\(record.shortDateText)10:00）"
             } catch {
                 alertKind = .reminderFailed
@@ -367,6 +515,7 @@ struct ResultScreen: View {
     private func openGoogleCalendar() {
         let record = current
         let calendar = Calendar.current
+        let workStore = store
 
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -388,8 +537,16 @@ struct ResultScreen: View {
             return
         }
         openURL(url) { accepted in
-            guard !accepted else { return }
-            DispatchQueue.main.async { alertKind = .googleFailed }
+            guard accepted else {
+                DispatchQueue.main.async { alertKind = .googleFailed }
+                return
+            }
+            DispatchQueue.main.async {
+                var updated = record
+                updated.googleAt = Date()
+                current = updated
+                workStore.update(updated)
+            }
         }
     }
 

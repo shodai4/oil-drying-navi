@@ -14,10 +14,12 @@ struct NewWorkView: View {
             QuestionStageView(flow: flow, onOpenList: onOpenList)
         case .result:
             if let record = flow.record {
-                ResultScreen(record: record) {
+                ResultScreen(record: record, closeLabel: "一覧へ", onClose: {
                     flow.reset()
                     onOpenList()
-                }
+                }, onNextLayer: { previous in
+                    flow.startNextLayer(from: previous)
+                })
             } else {
                 NameStageView(flow: flow, onOpenList: onOpenList)
             }
@@ -90,15 +92,9 @@ private struct NameStageView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                VStack(spacing: 8) {
-                    RetroButton(title: "この名前で次へ進む", kind: .primary) {
-                        nameFocused = false
-                        flow.proceedFromName()
-                    }
-                    RetroButton(title: "名前を自動にして進む", showsArrow: false, kind: .secondary) {
-                        nameFocused = false
-                        flow.proceedFromName(autoNamed: true)
-                    }
+                RetroButton(title: "次へ進む", kind: .primary) {
+                    nameFocused = false
+                    flow.proceedFromName()
                 }
             }
             .padding(.horizontal, 16)
@@ -167,94 +163,15 @@ private struct SizePullDown: View {
     }
 }
 
-/// 画布の形。SM（サムホール）だけ号数を持たない。
-private enum CanvasShape: String, CaseIterable, Identifiable {
-    case f = "F"
-    case p = "P"
-    case m = "M"
-    case s = "S"
-    case sm = "SM"
-
-    var id: String { rawValue }
-    var needsNumber: Bool { self != .sm }
-    var menuTitle: String { self == .sm ? "SM（サムホール）" : rawValue }
-}
-
-private enum CanvasSize {
-    /// 日本でよく使う号数（0〜100号のうち実用的なもの）。
-    static let numbers = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100]
-}
-
-/// 選んだサイズ（形と号数）。
-private struct SizeChoice: Equatable {
-    let shape: CanvasShape
-    let number: Int?
-
-    init(shape: CanvasShape, number: Int?) {
-        self.shape = shape
-        self.number = number
-    }
-
-    init?(token: String) {
-        if token.hasPrefix("SM") {
-            self.init(shape: .sm, number: nil)
-            return
-        }
-        guard let first = token.first,
-              let shape = CanvasShape(rawValue: String(first)) else { return nil }
-        let digits = token.compactMap(\.wholeNumberValue)
-        guard !digits.isEmpty else { return nil }
-        self.init(shape: shape, number: digits.reduce(0) { $0 * 10 + $1 })
-    }
-
-    /// 作品名に入れる表記（例: F4号 / SM）。
-    var token: String {
-        guard let number, shape.needsNumber else { return shape.rawValue }
-        return "\(shape.rawValue)\(number)号"
-    }
-}
-
-/// 作品名の中のサイズ表記を見つけて差し替える。
-private enum SizeNotation {
-    private static let regex = try! NSRegularExpression(
-        pattern: "(?<![A-Za-z])(?:SM(?![A-Za-z])|[FPSM][ 　]?[0-9０-９]+号)"
-    )
-
-    static func token(in text: String) -> String? {
-        guard let match = firstMatch(in: text) else { return nil }
-        return String(text[match])
-    }
-
-    /// サイズ表記があればそこを差し替え、なければ末尾に足す。nil なら表記だけを取り除く。
-    static func replacing(in text: String, with token: String?) -> String {
-        guard let match = firstMatch(in: text) else {
-            guard let token else { return text }
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? token : "\(trimmed) \(token)"
-        }
-        var result = text
-        result.replaceSubrange(match, with: token ?? "")
-        result = result.replacingOccurrences(
-            of: "[ 　]{2,}",
-            with: " ",
-            options: .regularExpression
-        )
-        return result.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private static func firstMatch(in text: String) -> Range<String.Index>? {
-        let full = NSRange(text.startIndex..., in: text)
-        guard let match = regex.firstMatch(in: text, options: [], range: full) else { return nil }
-        return Range(match.range, in: text)
-    }
-}
-
 // MARK: - ③ 質問（STEP 1/6〜6/6）
 
 private struct QuestionStageView: View {
     @ObservedObject var flow: NewWorkFlow
     @EnvironmentObject private var store: WorkStore
     var onOpenList: () -> Void
+
+    /// 絵具をカタログで選んでいる最中に3択を押したとき、解除の確認を出すための控え。
+    @State private var pendingPigmentChoice: Int?
 
     private var question: DryingQuestion { flow.currentQuestion }
 
@@ -298,44 +215,46 @@ private struct QuestionStageView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
 
-                        if question == .pigment {
-                            catalogRow
+                        if question == .pigment, !flow.picks.isEmpty {
+                            pickedBar
                         }
 
                         VStack(spacing: 7) {
                             ForEach(question.options.indices, id: \.self) { index in
-                                choiceRow(index: index, label: question.options[index].label)
+                                choiceRow(index: index, label: question.options[index].label) {
+                                    select(index)
+                                }
                             }
                         }
 
-                        if question == .pigment, !flow.picks.isEmpty {
-                            RetroButton(title: "この \(flow.picks.count) 色で次へ進む", kind: .primary) {
-                                flow.advanceFromPicks()
-                            }
+                        if question == .pigment {
+                            manufacturerRow
+                        }
+
+                        if question == .pigment {
+                            catalogRow
                         }
                     }
                 }
 
-                if flow.step > 0 {
-                    Button {
-                        flow.goBack()
-                    } label: {
-                        HStack(spacing: 5) {
-                            PixelArrowView(flipped: true, height: 9, color: Retro.inkSoft)
-                            Text("戻る")
-                                .font(Retro.font(12))
-                                .foregroundStyle(Retro.inkSoft)
-                        }
-                        .padding(.vertical, 8)
-                    }
-                    .buttonStyle(.plain)
-                }
+                backButton
             }
             .padding(.horizontal, 16)
             .padding(.top, 6)
             .padding(.bottom, 28)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .alert("選んだ絵具を解除しますか？", isPresented: pigmentConfirmShown) {
+            Button("解除して次へ", role: .destructive) {
+                guard let index = pendingPigmentChoice else { return }
+                flow.picks = []
+                pendingPigmentChoice = nil
+                flow.choose(index, store: store)
+            }
+            Button("キャンセル", role: .cancel) { pendingPigmentChoice = nil }
+        } message: {
+            Text("カタログで選んだ色は外れて、3択の色で計算します。")
+        }
         .sheet(isPresented: $flow.showingCatalog) {
             CatalogView(
                 picks: $flow.picks,
@@ -346,53 +265,152 @@ private struct QuestionStageView: View {
         }
     }
 
+    /// カタログで選んだ色があるときの「この色で次へ」。
+    private var pickedBar: some View {
+        Button {
+            flow.advanceFromPicks()
+        } label: {
+            HStack(spacing: 8) {
+                PixelArrowView(height: 9, color: Retro.accent)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("選んだ絵具（\(flow.picks.count)色）で次へ")
+                        .font(Retro.font(14))
+                        .foregroundStyle(Retro.accent)
+                    Text(flow.picks.map(\.name).joined(separator: "、"))
+                        .font(Retro.font(11))
+                        .foregroundStyle(Retro.inkSoft)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Retro.accentSoft)
+            .overlay(Rectangle().strokeBorder(Retro.accent, lineWidth: 1.4))
+        }
+        .buttonStyle(RetroPressStyle())
+    }
+
     private var catalogRow: some View {
         Button {
             flow.showingCatalog = true
         } label: {
             HStack(spacing: 8) {
-                PixelArrowView(height: 9, color: Retro.accent)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("絵具名から選ぶ（ホルベイン）")
-                        .font(Retro.font(14))
-                        .foregroundStyle(Retro.accent)
-                    Text(flow.picks.isEmpty
-                         ? "全\(HolbeinCatalog.all.count)色から選べるよ"
-                         : flow.picks.map(\.name).joined(separator: "、"))
-                        .font(Retro.font(11))
-                        .foregroundStyle(Retro.inkSoft)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(2)
-                }
+                Text("特定の絵具で調べる（任意）")
+                    .font(Retro.font(12))
+                    .foregroundStyle(Retro.accent)
                 Spacer(minLength: 4)
                 if !flow.picks.isEmpty {
                     Text("\(flow.picks.count)色")
                         .font(Retro.font(11))
                         .foregroundStyle(Retro.blue)
                 }
+                PixelArrowView(height: 8, color: Retro.inkSoft)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(flow.picks.isEmpty ? Retro.panel : Retro.accentSoft)
-            .overlay(Rectangle().strokeBorder(Retro.frameSoft, lineWidth: 1))
+            .background(Retro.panel)
+            .overlay(Rectangle().strokeBorder(Retro.frameSoft.opacity(0.8), lineWidth: 1))
         }
         .buttonStyle(RetroPressStyle())
     }
 
-    private func choiceRow(index: Int, label: String) -> some View {
-        let selected = selectedIndex == index
-        return Button {
-            flow.choose(index, store: store)
+    private var manufacturerRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("メーカー（任意）")
+                .font(Retro.font(11))
+                .foregroundStyle(Retro.inkSoft)
+            Menu {
+                ForEach(DryingManufacturer.allCases) { maker in
+                    Button(maker.label) { flow.manufacturer = maker }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(flow.manufacturer.label)
+                        .font(Retro.font(13))
+                        .foregroundStyle(flow.picks.isEmpty ? Retro.ink : Retro.inkSoft)
+                    Spacer(minLength: 8)
+                    PixelArrowView(height: 8, color: Retro.inkSoft)
+                        .rotationEffect(.degrees(90))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Retro.panel)
+                .overlay(Rectangle().strokeBorder(Retro.frameSoft, lineWidth: 1))
+                .contentShape(Rectangle())
+            }
+            .disabled(!flow.picks.isEmpty)
+            .opacity(flow.picks.isEmpty ? 1 : 0.5)
+            if !flow.picks.isEmpty {
+                Text("カタログの色はホルベインの実測値で計算するよ。")
+                    .font(Retro.font(10))
+                    .foregroundStyle(Retro.inkSoft)
+            }
+        }
+    }
+
+    private var backButton: some View {
+        Button {
+            if flow.step > 0 {
+                flow.goBack()
+            } else {
+                flow.backToName()
+            }
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 5) {
+                PixelArrowView(flipped: true, height: 9, color: Retro.inkSoft)
+                Text(flow.step > 0 ? "戻る" : "作品名へ戻る")
+                    .font(Retro.font(12))
+                    .foregroundStyle(Retro.inkSoft)
+            }
+            .padding(.vertical, 8)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var pigmentConfirmShown: Binding<Bool> {
+        Binding(
+            get: { pendingPigmentChoice != nil },
+            set: { if !$0 { pendingPigmentChoice = nil } }
+        )
+    }
+
+    /// 絵具の3択は、カタログ選択中なら解除の確認をはさむ。
+    private func select(_ index: Int) {
+        if question == .pigment, !flow.picks.isEmpty {
+            pendingPigmentChoice = index
+        } else {
+            flow.choose(index, store: store)
+        }
+    }
+
+    private func choiceRow(index: Int, label: String, action: @escaping () -> Void) -> some View {
+        let selected = selectedIndex == index
+        let caption = question == .finish && WorkFinish.allCases.indices.contains(index)
+            ? WorkFinish.allCases[index].caption
+            : nil
+        return Button(action: action) {
+            HStack(alignment: .top, spacing: 8) {
                 PixelArrowView(height: 9, color: Retro.accent)
                     .opacity(selected ? 1 : 0)
-                Text(label)
-                    .font(Retro.font(14))
-                    .foregroundStyle(Retro.ink)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 5)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(label)
+                        .font(Retro.font(14))
+                        .foregroundStyle(Retro.ink)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let caption {
+                        Text(caption)
+                            .font(Retro.font(11))
+                            .foregroundStyle(Retro.inkSoft)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 12)
