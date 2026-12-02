@@ -6,23 +6,15 @@ import SwiftUI
 struct DryingEntry: TimelineEntry {
     let date: Date
     let snapshot: WidgetSnapshot?
-
-    static let sample = WidgetSnapshot(
-        title: "風景画 S0号",
-        remainingDays: 2,
-        dueText: "12月5日（金）",
-        progress: 0.45,
-        faceAsset: "urumaru_base"
-    )
 }
 
 struct DryingProvider: TimelineProvider {
     func placeholder(in context: Context) -> DryingEntry {
-        DryingEntry(date: Date(), snapshot: .sample)
+        DryingEntry(date: Date(), snapshot: WidgetSnapshot.sample)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (DryingEntry) -> Void) {
-        completion(DryingEntry(date: Date(), snapshot: WidgetSnapshot.load() ?? .sample))
+        completion(DryingEntry(date: Date(), snapshot: WidgetSnapshot.load() ?? WidgetSnapshot.sample))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<DryingEntry>) -> Void) {

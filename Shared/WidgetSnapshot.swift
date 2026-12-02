@@ -17,6 +17,15 @@ struct WidgetSnapshot: Codable {
         UserDefaults(suiteName: appGroup)
     }
 
+    /// プレビュー・プレースホルダー用の見本。
+    static let sample = WidgetSnapshot(
+        title: "風景画 S0号",
+        remainingDays: 2,
+        dueText: "12月5日（金）",
+        progress: 0.45,
+        faceAsset: "urumaru_base"
+    )
+
     static func load() -> WidgetSnapshot? {
         guard let data = sharedDefaults?.data(forKey: storageKey) else { return nil }
         return try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
