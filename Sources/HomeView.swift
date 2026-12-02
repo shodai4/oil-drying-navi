@@ -9,10 +9,12 @@ enum WorkListSort: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .near: return "乾き近い順"
-        case .newest: return "登録新しい順"
+        case .near: return "乾き順"
+        case .newest: return "新しい順"
         }
     }
+
+    var toggled: WorkListSort { self == .near ? .newest : .near }
 }
 
 /// ① 起動時の画面（ホーム／作品一覧タブ）。
@@ -46,16 +48,6 @@ struct HomeView: View {
         line?.face ?? homeFace
     }
 
-    private var statusLine: String {
-        if store.works.isEmpty {
-            return "乾燥中の作品はまだないよ。1枚目を登録してみよう。"
-        }
-        if store.dryingCount == 0 {
-            return "乾燥中の作品はないよ。ぜんぶ乾いたね！"
-        }
-        return "乾燥中の作品が \(store.dryingCount) 件あるよ。タップすると診断結果を見られる。"
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
@@ -70,31 +62,13 @@ struct HomeView: View {
                 StageView(face: mascotFace, mascot: 96, height: 132, onTapMascot: talk)
 
                 RetroPanel(padding: 12) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let line {
-                            Text(line.text)
-                                .font(Retro.font(15))
-                                .foregroundStyle(Retro.ink)
-                                .lineSpacing(4)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .id(chatterIndex)
-                                .transition(.opacity)
-                        } else {
-                            Text("今日はどの絵を登録する？")
-                                .font(Retro.font(15))
-                                .foregroundStyle(Retro.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text("乾燥中の作品も確認できるよ。")
-                                .font(Retro.font(15))
-                                .foregroundStyle(Retro.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Text(statusLine)
-                            .font(Retro.font(11))
-                            .foregroundStyle(Retro.inkSoft)
-                            .lineSpacing(3)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    Text(line?.text ?? "今日はどの絵を登録する？")
+                        .font(Retro.font(15))
+                        .foregroundStyle(Retro.ink)
+                        .lineSpacing(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .id(chatterIndex)
+                        .transition(.opacity)
                 }
                 .animation(.easeInOut(duration: 0.18), value: chatterIndex)
 
@@ -102,26 +76,36 @@ struct HomeView: View {
                     onRegister()
                 }
 
-                Text("乾燥中の作品一覧（\(store.works.count)件）")
-                    .font(Retro.font(12))
-                    .foregroundStyle(Retro.inkSoft)
-                    .padding(.top, 2)
-
-                HStack(spacing: 6) {
-                    ForEach(WorkListSort.allCases) { item in
-                        RetroChip(title: item.label, selected: sort == item) {
-                            sort = item
+                HStack(spacing: 8) {
+                    Text("乾燥中の作品一覧（\(store.works.count)件）")
+                        .font(Retro.font(12))
+                        .foregroundStyle(Retro.inkSoft)
+                    Spacer(minLength: 8)
+                    if store.works.count >= 2 {
+                        Button {
+                            sort = sort.toggled
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(sort.label)
+                                    .font(Retro.font(11))
+                                    .foregroundStyle(Retro.inkSoft)
+                                PixelArrowView(height: 7, color: Retro.inkSoft)
+                                    .rotationEffect(.degrees(90))
+                            }
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("並び替え：\(sort.label)")
                     }
                 }
+                .padding(.top, 2)
 
                 if store.works.isEmpty {
                     RetroPanel(fill: Retro.panelWarm, padding: 12) {
-                        Text("登録した作品がここに並ぶよ。残り日数と進捗バーで、乾き具合がひと目で分かる。")
+                        Text("まだ登録がありません")
                             .font(Retro.font(12))
                             .foregroundStyle(Retro.inkSoft)
-                            .lineSpacing(4)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
                     ForEach(listedWorks) { work in

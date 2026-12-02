@@ -53,16 +53,9 @@ private struct NameStageView: View {
 
                 StageView(face: flow.title.isEmpty ? .base : .happy, mascot: 192, height: 216)
 
-                RetroPanel(padding: 12) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("作品の名前を教えてね！")
-                            .font(Retro.font(15))
-                            .foregroundStyle(Retro.ink)
-                        Text("空欄のままで自動で付けられるよ。")
-                            .font(Retro.font(12))
-                            .foregroundStyle(Retro.inkSoft)
-                    }
-                }
+                Text("作品名（空欄で自動）")
+                    .font(Retro.font(11))
+                    .foregroundStyle(Retro.inkSoft)
 
                 TextField("風景画 S0号", text: $flow.title)
                     .font(Retro.font(16))
@@ -204,16 +197,10 @@ private struct QuestionStageView: View {
 
                 RetroPanel(padding: 12) {
                     VStack(alignment: .leading, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(question.title)
-                                .font(Retro.font(16))
-                                .foregroundStyle(Retro.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text(question.caption)
-                                .font(Retro.font(11))
-                                .foregroundStyle(Retro.inkSoft)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                        Text(question.title)
+                            .font(Retro.font(16))
+                            .foregroundStyle(Retro.ink)
+                            .fixedSize(horizontal: false, vertical: true)
 
                         if question == .pigment, !flow.picks.isEmpty {
                             pickedBar
@@ -228,11 +215,7 @@ private struct QuestionStageView: View {
                         }
 
                         if question == .pigment {
-                            manufacturerRow
-                        }
-
-                        if question == .pigment {
-                            catalogRow
+                            catalogLink
                         }
                     }
                 }
@@ -270,86 +253,38 @@ private struct QuestionStageView: View {
         Button {
             flow.advanceFromPicks()
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 PixelArrowView(height: 9, color: Retro.accent)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("選んだ絵具（\(flow.picks.count)色）で次へ")
-                        .font(Retro.font(14))
-                        .foregroundStyle(Retro.accent)
-                    Text(flow.picks.map(\.name).joined(separator: "、"))
-                        .font(Retro.font(11))
-                        .foregroundStyle(Retro.inkSoft)
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Retro.accentSoft)
-            .overlay(Rectangle().strokeBorder(Retro.accent, lineWidth: 1.4))
-        }
-        .buttonStyle(RetroPressStyle())
-    }
-
-    private var catalogRow: some View {
-        Button {
-            flow.showingCatalog = true
-        } label: {
-            HStack(spacing: 8) {
-                Text("特定の絵具で調べる（任意）")
-                    .font(Retro.font(12))
+                Text("選んだ絵具（\(flow.picks.count)色）で次へ")
+                    .font(Retro.font(13))
                     .foregroundStyle(Retro.accent)
-                Spacer(minLength: 4)
-                if !flow.picks.isEmpty {
-                    Text("\(flow.picks.count)色")
-                        .font(Retro.font(11))
-                        .foregroundStyle(Retro.blue)
-                }
-                PixelArrowView(height: 8, color: Retro.inkSoft)
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Retro.panel)
-            .overlay(Rectangle().strokeBorder(Retro.frameSoft.opacity(0.8), lineWidth: 1))
+            .background(Retro.accentSoft)
+            .overlay(Rectangle().strokeBorder(Retro.accent, lineWidth: 1.2))
         }
         .buttonStyle(RetroPressStyle())
     }
 
-    private var manufacturerRow: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("メーカー（任意）")
-                .font(Retro.font(11))
-                .foregroundStyle(Retro.inkSoft)
-            Menu {
-                ForEach(DryingManufacturer.allCases) { maker in
-                    Button(maker.label) { flow.manufacturer = maker }
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    Text(flow.manufacturer.label)
-                        .font(Retro.font(13))
-                        .foregroundStyle(flow.picks.isEmpty ? Retro.ink : Retro.inkSoft)
-                    Spacer(minLength: 8)
-                    PixelArrowView(height: 8, color: Retro.inkSoft)
-                        .rotationEffect(.degrees(90))
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 9)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Retro.panel)
-                .overlay(Rectangle().strokeBorder(Retro.frameSoft, lineWidth: 1))
-                .contentShape(Rectangle())
-            }
-            .disabled(!flow.picks.isEmpty)
-            .opacity(flow.picks.isEmpty ? 1 : 0.5)
-            if !flow.picks.isEmpty {
-                Text("カタログの色はホルベインの実測値で計算するよ。")
-                    .font(Retro.font(10))
+    /// 絵具名で調べる（3択の下に置く控えめな1行）。
+    private var catalogLink: some View {
+        Button {
+            flow.showingCatalog = true
+        } label: {
+            HStack(spacing: 3) {
+                Text("絵具名で調べる")
+                    .font(Retro.font(11))
                     .foregroundStyle(Retro.inkSoft)
+                PixelArrowView(height: 7, color: Retro.inkSoft)
+                Spacer(minLength: 0)
             }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
     }
 
     private var backButton: some View {
@@ -389,28 +324,15 @@ private struct QuestionStageView: View {
 
     private func choiceRow(index: Int, label: String, action: @escaping () -> Void) -> some View {
         let selected = selectedIndex == index
-        let caption = question == .finish && WorkFinish.allCases.indices.contains(index)
-            ? WorkFinish.allCases[index].caption
-            : nil
         return Button(action: action) {
-            HStack(alignment: .top, spacing: 8) {
+            HStack(spacing: 8) {
                 PixelArrowView(height: 9, color: Retro.accent)
                     .opacity(selected ? 1 : 0)
-                    .padding(.top, 5)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(label)
-                        .font(Retro.font(14))
-                        .foregroundStyle(Retro.ink)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let caption {
-                        Text(caption)
-                            .font(Retro.font(11))
-                            .foregroundStyle(Retro.inkSoft)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                Text(label)
+                    .font(Retro.font(14))
+                    .foregroundStyle(Retro.ink)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 12)

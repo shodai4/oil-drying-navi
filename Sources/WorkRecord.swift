@@ -15,21 +15,13 @@ enum WorkFinish: String, CaseIterable, Codable, Identifiable {
 
     var label: String {
         switch self {
-        case .overpaint: return "重ね塗りを続ける"
-        case .varnish: return "ニスで仕上げる"
-        case .store: return "乾かして保管する"
+        case .overpaint: return "重ね塗り"
+        case .varnish: return "ニス仕上げ"
+        case .store: return "保管する"
         }
     }
 
-    var caption: String {
-        switch self {
-        case .overpaint: return "表面が乾いたら、次の層を重ねていく。"
-        case .varnish: return "完全に乾いてから、ニスで保護する。"
-        case .store: return "直射日光と湿気を避けて、立てて保管する。"
-        }
-    }
-
-    var questionTitle: String { "このあと、どうする？" }
+    var questionTitle: String { "このあとは？" }
 }
 
 struct WorkRecord: Codable, Identifiable, Equatable {

@@ -134,6 +134,7 @@ enum RetroButtonKind {
 struct RetroButton: View {
     let title: String
     var showsArrow: Bool = true
+    var showsCheck: Bool = false
     var kind: RetroButtonKind = .secondary
     var enabled: Bool = true
     let action: () -> Void
@@ -141,7 +142,11 @@ struct RetroButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 7) {
-                if showsArrow {
+                if showsCheck {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(foreground)
+                } else if showsArrow {
                     PixelArrowView(height: 9, color: arrowColor)
                         .opacity(enabled ? 1 : 0.4)
                 }
@@ -176,7 +181,6 @@ struct RetroButton: View {
         case .quiet: return Retro.inkSoft
         }
     }
-
     private var background: Color {
         switch kind {
         case .primary: return enabled ? Retro.accentSoft : Retro.canvasDeep.opacity(0.6)

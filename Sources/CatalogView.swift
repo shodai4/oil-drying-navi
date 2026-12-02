@@ -46,7 +46,6 @@ struct CatalogView: View {
             header
             searchField
             filterRow
-            sortRow
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -149,23 +148,39 @@ struct CatalogView: View {
     }
 
     private var filterRow: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             ForEach(DryingFilter.allCases) { item in
                 RetroChip(title: item.label, selected: filter == item) {
                     filter = item
                 }
             }
-        }
-        .padding(.bottom, 6)
-    }
-
-    private var sortRow: some View {
-        HStack(spacing: 6) {
-            ForEach(CatalogSort.allCases) { item in
-                RetroChip(title: item.label, selected: sort == item) {
-                    sort = item
+            Menu {
+                ForEach(CatalogSort.allCases) { item in
+                    Button {
+                        sort = item
+                    } label: {
+                        if sort == item {
+                            Label(item.label, systemImage: "checkmark")
+                        } else {
+                            Text(item.label)
+                        }
+                    }
                 }
+            } label: {
+                HStack(spacing: 3) {
+                    Text(sort.label)
+                        .font(Retro.font(11))
+                        .foregroundStyle(Retro.inkSoft)
+                        .lineLimit(1)
+                    PixelArrowView(height: 7, color: Retro.inkSoft)
+                        .rotationEffect(.degrees(90))
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 8)
+                .overlay(Rectangle().strokeBorder(Retro.frameSoft.opacity(0.7), lineWidth: 1))
+                .contentShape(Rectangle())
             }
+            .fixedSize()
         }
         .padding(.bottom, 8)
     }
@@ -220,7 +235,7 @@ struct CatalogView: View {
     private var footer: some View {
         RetroPanel(fill: Retro.panelWarm, padding: 8) {
             HStack(spacing: 8) {
-                UrumaruView(face: picks.isEmpty ? .think : .cheer, size: 96)
+                UrumaruView(face: picks.isEmpty ? .think : .cheer, size: 48)
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
