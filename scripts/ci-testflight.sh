@@ -29,6 +29,9 @@ echo "== ドット絵フォントの解決チェック（CoreText で PostScript
 swiftc -O -o "$RUNNER_TEMP/fontcheck" scripts/fontcheck/main.swift
 "$RUNNER_TEMP/fontcheck" Resources/Fonts/DotGothic16-Regular.ttf
 
+echo "== GoogleMobileAds（静的フレームワークを取得）"
+bash scripts/fetch-google-mobile-ads.sh
+
 echo "== XcodeGen"
 if ! command -v xcodegen >/dev/null 2>&1; then
   brew install xcodegen

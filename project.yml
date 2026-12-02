@@ -1,9 +1,5 @@
 name: OilDryingNavi
 
-packages:
-  GoogleMobileAdsLocal:
-    path: Vendor/GoogleMobileAds
-
 options:
   bundleIdPrefix: com.shodai4
   deploymentTarget:
@@ -32,8 +28,30 @@ targets:
       - path: Resources/Fonts
         buildPhase: resources
     dependencies:
-      - package: GoogleMobileAdsLocal
-        product: GoogleMobileAds
+      - framework: Vendor/GoogleMobileAds.xcframework
+        embed: false
+      - sdk: AdSupport.framework
+      - sdk: AudioToolbox.framework
+      - sdk: AVFoundation.framework
+      - sdk: CFNetwork.framework
+      - sdk: CoreGraphics.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreTelephony.framework
+      - sdk: CoreVideo.framework
+      - sdk: JavaScriptCore.framework
+      - sdk: MediaPlayer.framework
+      - sdk: MessageUI.framework
+      - sdk: MobileCoreServices.framework
+      - sdk: Network.framework
+      - sdk: QuartzCore.framework
+      - sdk: SafariServices.framework
+      - sdk: Security.framework
+      - sdk: StoreKit.framework
+      - sdk: SystemConfiguration.framework
+      - sdk: UIKit.framework
+      - sdk: WebKit.framework
+      - sdk: libsqlite3.tbd
+      - sdk: libz.tbd
     settings:
       base:
         PRODUCT_NAME: OilDryingNavi
