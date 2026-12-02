@@ -4,7 +4,7 @@ import Foundation
 // トップページ（作品一覧）でキャラクターをさわると、表情といっしょに切り替わる。
 // SwiftUI を含まないので、自己テストから文言・表情・フォントの収録文字を検証できる。
 //
-// 文字は DotGothic16 に収録されているものだけを使い、1 つ 2〜3 行に収まる長さにする。
+// 文字は DotGothic16 に収録されているものだけを使い、パネル1行に収まる長さにする。
 
 struct UrumaruLine: Equatable {
     let text: String
@@ -19,16 +19,16 @@ struct UrumaruLine: Equatable {
 enum UrumaruChatter {
     /// さわるたびに順番に切り替える（一周するまで同じセリフは出ない）。
     static let lines: [UrumaruLine] = [
-        UrumaruLine("リンシードは、空気にふれると固まるんだ。ふたはすぐ閉めてね。", .fun),
-        UrumaruLine("白と黒は乾きがおそいよ。重ねるときは、気長に待とう。", .think),
-        UrumaruLine("厚塗りは表面だけ先に乾く。中はまだ、やわらかいんだ。", .surprised),
-        UrumaruLine("寒い日と雨の日は、乾きがゆっくりになるよ。", .sad),
-        UrumaruLine("直射日光は絵具をあせさせる。風通しのいい日陰がいいね。", .think),
-        UrumaruLine("筆は使ったらすぐ洗おう。乾くと落ちにくくなるよ。", .happy),
-        UrumaruLine("登録してくれたら、乾く日をいっしょに数えるよ。", .cheer),
-        UrumaruLine("ニスは完全乾燥のあと。あせらず、いこうね。", .base),
-        UrumaruLine("今日も一枚、おつかれさま。えらい！", .happy),
-        UrumaruLine("作品名はあとから変えられるよ。気楽にどうぞ。", .fun)
+        UrumaruLine("リンシードは空気で固まるよ。", .fun),
+        UrumaruLine("白と黒は乾きがおそいよ。", .think),
+        UrumaruLine("厚塗りは中がまだやわらかい。", .surprised),
+        UrumaruLine("雨の日は乾きがゆっくりだよ。", .sad),
+        UrumaruLine("直射日光は色をあせさせる。", .think),
+        UrumaruLine("筆は使ったらすぐ洗おう。", .happy),
+        UrumaruLine("乾く日をいっしょに数えるよ。", .cheer),
+        UrumaruLine("ニスは完全乾燥のあとだよ。", .base),
+        UrumaruLine("今日も一枚、おつかれさま。", .happy),
+        UrumaruLine("名前はあとから変えられるよ。", .fun)
     ]
 
     /// 前回の番号の次を返す。一周するまで同じセリフにならない。

@@ -66,6 +66,7 @@ struct ResultScreen: View {
     @State private var alertKind: ResultAlert?
     @State private var eventStore = EKEventStore()
     @State private var showsDeleteConfirm = false
+    @State private var showsBreakdown = false
 
     var closeLabel: String = "一覧へ"
     let onClose: () -> Void
@@ -127,6 +128,9 @@ struct ResultScreen: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .retroCanvasBackground()
+        .sheet(isPresented: $showsBreakdown) {
+            breakdownSheet
+        }
         .alert(alertKind?.title ?? "", isPresented: isShowingAlert) {
             if alertKind?.opensSettings == true {
                 Button("設定を開く") {
@@ -157,6 +161,19 @@ struct ResultScreen: View {
                                     .font(Retro.font(10))
                                     .foregroundStyle(Retro.blue)
                             }
+                            Button {
+                                showsBreakdown = true
+                            } label: {
+                                Text("？")
+                                    .font(Retro.font(10))
+                                    .foregroundStyle(Retro.inkSoft)
+                                    .frame(width: 16, height: 16)
+                                    .overlay(
+                                        Rectangle().strokeBorder(Retro.frameSoft.opacity(0.7), lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("日数の内訳")
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text("約")
@@ -193,12 +210,127 @@ struct ResultScreen: View {
                 RetroInfoRow(label: "次の重ね塗り", value: current.overpaintText)
                 RetroDivider()
                 RetroInfoRow(label: "完全乾燥（ニス）", value: current.varnishText)
+                RetroDivider()
+                finishRow
                 if !current.catalogColors.isEmpty {
                     RetroDivider()
                     colorsSection
                 }
             }
         }
+    }
+
+    /// このあとの予定（登録後に切り替えられる）。
+    private var finishRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("このあとは")
+                .font(Retro.font(13))
+                .foregroundStyle(Retro.inkSoft)
+            Spacer(minLength: 8)
+            Menu {
+                ForEach(WorkFinish.allCases) { finish in
+                    Button {
+                        setFinish(finish)
+                    } label: {
+                        if current.finish == finish {
+                            Label(finish.label, systemImage: "checkmark")
+                        } else {
+                            Text(finish.label)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(current.finish.label)
+                        .font(Retro.font(14))
+                        .foregroundStyle(Retro.ink)
+                    PixelArrowView(height: 8, color: Retro.inkSoft)
+                        .rotationEffect(.degrees(90))
+                }
+                .contentShape(Rectangle())
+            }
+        }
+    }
+
+    /// 日数の内訳（？ で開く）。
+    private var breakdownSheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Text("この日数の内訳")
+                    .font(Retro.font(15))
+                    .foregroundStyle(Retro.ink)
+                Spacer(minLength: 8)
+                Button {
+                    showsBreakdown = false
+                } label: {
+                    Text("× 閉じる")
+                        .font(Retro.font(12))
+                        .foregroundStyle(Retro.inkSoft)
+                }
+                .buttonStyle(.plain)
+            }
+
+            Text("標準の3日に、選んだ条件をかけ合わせて出しています。")
+                .font(Retro.font(11))
+                .foregroundStyle(Retro.inkSoft)
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(alignment: .leading, spacing: 7) {
+                ForEach(Array(current.conditions.enumerated()), id: \.offset) { _, condition in
+                    Text(condition)
+                        .font(Retro.font(12))
+                        .foregroundStyle(Retro.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let adjustText = breakdownAdjustText {
+                    Text(adjustText)
+                        .font(Retro.font(12))
+                        .foregroundStyle(Retro.blue)
+                }
+                if !current.catalogColors.isEmpty {
+                    Text("色は公式カタログの実測日数で計算")
+                        .font(Retro.font(11))
+                        .foregroundStyle(Retro.inkSoft)
+                }
+            }
+
+            Rectangle()
+                .fill(Retro.frameSoft.opacity(0.5))
+                .frame(height: 1)
+
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("指触乾燥")
+                    .font(Retro.font(12))
+                    .foregroundStyle(Retro.inkSoft)
+                Spacer(minLength: 8)
+                Text("約\(current.adjustedTouchDays)日（\(current.shortDateText)）")
+                    .font(Retro.font(13))
+                    .foregroundStyle(Retro.ink)
+            }
+
+            Text("重ね塗りは指触乾燥の2倍、ニスは60倍（30〜180日）で計算します。")
+                .font(Retro.font(11))
+                .foregroundStyle(Retro.inkSoft)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .presentationDetents([.medium])
+        .retroCanvasBackground()
+    }
+
+    private var breakdownAdjustText: String? {
+        guard let offset = current.dayOffset, offset != 0 else { return nil }
+        let sign = offset > 0 ? "+" : "−"
+        return "予定日の調整 \(sign)\(abs(offset))日"
+    }
+
+    private func setFinish(_ finish: WorkFinish) {
+        var updated = current
+        updated.finish = finish
+        current = updated
+        store.update(updated)
     }
 
     private var colorsSection: some View {

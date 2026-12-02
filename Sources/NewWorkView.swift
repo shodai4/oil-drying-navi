@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-/// 「新規登録」タブ。作品名 → STEP 1/6〜6/6 → 結果。
+/// 「新規登録」タブ。作品名 → 条件をまとめて選ぶ → 結果。
 struct NewWorkView: View {
     @ObservedObject var flow: NewWorkFlow
     var onOpenList: () -> Void
@@ -11,7 +11,7 @@ struct NewWorkView: View {
         case .name:
             NameStageView(flow: flow, onOpenList: onOpenList)
         case .questions:
-            QuestionStageView(flow: flow, onOpenList: onOpenList)
+            ConditionStageView(flow: flow, onOpenList: onOpenList)
         case .result:
             if let record = flow.record {
                 ResultScreen(record: record, closeLabel: "一覧へ", onClose: {
@@ -51,7 +51,7 @@ private struct NameStageView: View {
                     .buttonStyle(.plain)
                 }
 
-                StageView(face: flow.title.isEmpty ? .base : .happy, mascot: 192, height: 216)
+                StageView(face: flow.title.isEmpty ? .base : .happy, mascot: 96, height: 160)
 
                 Text("作品名（空欄で自動）")
                     .font(Retro.font(11))
@@ -156,9 +156,9 @@ private struct SizePullDown: View {
     }
 }
 
-// MARK: - ③ 質問（STEP 1/6〜6/6）
+// MARK: - ③ 条件をまとめて選ぶ（5問を1画面）
 
-private struct QuestionStageView: View {
+private struct ConditionStageView: View {
     @ObservedObject var flow: NewWorkFlow
     @EnvironmentObject private var store: WorkStore
     var onOpenList: () -> Void
@@ -166,61 +166,48 @@ private struct QuestionStageView: View {
     /// 絵具をカタログで選んでいる最中に3択を押したとき、解除の確認を出すための控え。
     @State private var pendingPigmentChoice: Int?
 
-    private var question: DryingQuestion { flow.currentQuestion }
-
-    private var face: UrumaruFace {
-        question == .finish ? .fun : .think
-    }
-
-    private var selectedIndex: Int? {
-        flow.answers.indices.contains(flow.step) ? flow.answers[flow.step] : nil
-    }
-
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
-                    Text("STEP \(flow.step + 1)/\(flow.totalSteps)")
-                        .font(Retro.font(12))
-                        .foregroundStyle(Retro.accent)
-                    StepGauge(total: flow.totalSteps, current: flow.step)
-                    Spacer(minLength: 6)
-                    Button("やり直す") {
-                        flow.reset()
+            VStack(alignment: .leading, spacing: 14) {
+                ScreenTopBar(title: "新規登録", titleColor: Retro.blue) {
+                    Button {
+                        flow.backToName()
+                    } label: {
+                        Text("× 戻る")
+                            .font(Retro.font(12))
+                            .foregroundStyle(Retro.inkSoft)
                     }
-                    .font(Retro.font(11))
-                    .foregroundStyle(Retro.inkSoft)
                     .buttonStyle(.plain)
                 }
 
-                StageView(face: face, mascot: 192, height: 216)
-
-                RetroPanel(padding: 12) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(question.title)
-                            .font(Retro.font(16))
-                            .foregroundStyle(Retro.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        if question == .pigment, !flow.picks.isEmpty {
-                            pickedBar
+                HStack(spacing: 8) {
+                    Text(flow.title)
+                        .font(Retro.font(12))
+                        .foregroundStyle(Retro.inkSoft)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    if flow.canUseLastConditions(store) {
+                        Button {
+                            flow.applyLastConditions(store)
+                        } label: {
+                            Text("前回の条件をセット")
+                                .font(Retro.font(11))
+                                .foregroundStyle(Retro.blue)
+                                .padding(.vertical, 6)
+                                .contentShape(Rectangle())
                         }
-
-                        VStack(spacing: 7) {
-                            ForEach(question.options.indices, id: \.self) { index in
-                                choiceRow(index: index, label: question.options[index].label) {
-                                    select(index)
-                                }
-                            }
-                        }
-
-                        if question == .pigment {
-                            catalogLink
-                        }
+                        .buttonStyle(.plain)
                     }
                 }
 
-                backButton
+                ForEach(DryingQuestion.allCases, id: \.self) { question in
+                    section(question)
+                }
+
+                RetroButton(title: "診断する", kind: .primary) {
+                    flow.completeRegistration(store: store)
+                }
+                .padding(.top, 4)
             }
             .padding(.horizontal, 16)
             .padding(.top, 6)
@@ -228,15 +215,15 @@ private struct QuestionStageView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .alert("選んだ絵具を解除しますか？", isPresented: pigmentConfirmShown) {
-            Button("解除して次へ", role: .destructive) {
+            Button("解除して選ぶ", role: .destructive) {
                 guard let index = pendingPigmentChoice else { return }
                 flow.picks = []
                 pendingPigmentChoice = nil
-                flow.choose(index, store: store)
+                flow.choose(index, for: .pigment)
             }
             Button("キャンセル", role: .cancel) { pendingPigmentChoice = nil }
         } message: {
-            Text("カタログで選んだ色は外れて、3択の色で計算します。")
+            Text("カタログで選んだ色は外れて、チップの色で計算します。")
         }
         .sheet(isPresented: $flow.showingCatalog) {
             CatalogView(
@@ -248,29 +235,37 @@ private struct QuestionStageView: View {
         }
     }
 
-    /// カタログで選んだ色があるときの「この色で次へ」。
-    private var pickedBar: some View {
-        Button {
-            flow.advanceFromPicks()
-        } label: {
-            HStack(spacing: 6) {
-                PixelArrowView(height: 9, color: Retro.accent)
-                Text("選んだ絵具（\(flow.picks.count)色）で次へ")
-                    .font(Retro.font(13))
-                    .foregroundStyle(Retro.accent)
-                Spacer(minLength: 0)
+    private func section(_ question: DryingQuestion) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(question.title)
+                .font(Retro.font(13))
+                .foregroundStyle(Retro.ink)
+
+            ChipFlow(spacing: 6, lineSpacing: 6) {
+                ForEach(question.options.indices, id: \.self) { index in
+                    ChoiceChip(
+                        title: question.options[index].label,
+                        selected: flow.selectedIndex(for: question) == index
+                    ) {
+                        select(index, question: question)
+                    }
+                }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Retro.accentSoft)
-            .overlay(Rectangle().strokeBorder(Retro.accent, lineWidth: 1.2))
+
+            if question == .pigment {
+                pigmentExtras
+            }
         }
-        .buttonStyle(RetroPressStyle())
     }
 
-    /// 絵具名で調べる（3択の下に置く控えめな1行）。
-    private var catalogLink: some View {
+    @ViewBuilder
+    private var pigmentExtras: some View {
+        if !flow.picks.isEmpty {
+            Text("絵具名で \(flow.picks.count) 色を選択中。この色で計算します。")
+                .font(Retro.font(11))
+                .foregroundStyle(Retro.accent)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         Button {
             flow.showingCatalog = true
         } label: {
@@ -287,25 +282,6 @@ private struct QuestionStageView: View {
         .buttonStyle(.plain)
     }
 
-    private var backButton: some View {
-        Button {
-            if flow.step > 0 {
-                flow.goBack()
-            } else {
-                flow.backToName()
-            }
-        } label: {
-            HStack(spacing: 5) {
-                PixelArrowView(flipped: true, height: 9, color: Retro.inkSoft)
-                Text(flow.step > 0 ? "戻る" : "作品名へ戻る")
-                    .font(Retro.font(12))
-                    .foregroundStyle(Retro.inkSoft)
-            }
-            .padding(.vertical, 8)
-        }
-        .buttonStyle(.plain)
-    }
-
     private var pigmentConfirmShown: Binding<Bool> {
         Binding(
             get: { pendingPigmentChoice != nil },
@@ -313,39 +289,80 @@ private struct QuestionStageView: View {
         )
     }
 
-    /// 絵具の3択は、カタログ選択中なら解除の確認をはさむ。
-    private func select(_ index: Int) {
+    /// 絵具の色は、カタログ選択中なら解除の確認をはさむ。
+    private func select(_ index: Int, question: DryingQuestion) {
         if question == .pigment, !flow.picks.isEmpty {
             pendingPigmentChoice = index
         } else {
-            flow.choose(index, store: store)
+            flow.choose(index, for: question)
         }
     }
+}
 
-    private func choiceRow(index: Int, label: String, action: @escaping () -> Void) -> some View {
-        let selected = selectedIndex == index
-        return Button(action: action) {
-            HStack(spacing: 8) {
-                PixelArrowView(height: 9, color: Retro.accent)
-                    .opacity(selected ? 1 : 0)
-                Text(label)
-                    .font(Retro.font(14))
-                    .foregroundStyle(Retro.ink)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 11)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? Retro.accentSoft : Retro.panel)
-            .overlay(
-                Rectangle().strokeBorder(
-                    selected ? Retro.accent : Retro.frameSoft.opacity(0.75),
-                    lineWidth: selected ? 1.6 : 1
+// MARK: - チップと折り返しレイアウト
+
+/// 選択肢のチップ。選ぶと色が変わるだけの、枠の薄い小さなボタン。
+private struct ChoiceChip: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(Retro.font(12))
+                .foregroundStyle(selected ? Retro.accent : Retro.ink)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(selected ? Retro.accentSoft : Retro.panel)
+                .overlay(
+                    Rectangle().strokeBorder(
+                        selected ? Retro.accent : Retro.frameSoft.opacity(0.7),
+                        lineWidth: selected ? 1.4 : 1
+                    )
                 )
-            )
         }
         .buttonStyle(RetroPressStyle())
+    }
+}
+
+/// チップを幅に合わせて折り返して並べる。
+private struct ChipFlow: Layout {
+    var spacing: CGFloat = 6
+    var lineSpacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var lineHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > maxWidth {
+                x = 0
+                y += lineHeight + lineSpacing
+                lineHeight = 0
+            }
+            x += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
+        return CGSize(width: maxWidth == .infinity ? x : maxWidth, height: y + lineHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var lineHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + size.width > bounds.maxX {
+                x = bounds.minX
+                y += lineHeight + lineSpacing
+                lineHeight = 0
+            }
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
     }
 }

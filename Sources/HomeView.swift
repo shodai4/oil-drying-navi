@@ -26,12 +26,21 @@ struct HomeView: View {
     /// うるまるに話しかけた回数。nil のあいだは最初の案内文を出す。
     @State private var chatterIndex: Int?
     @State private var sort: WorkListSort = .near
+    /// 乾いた作品の折りたたみ。普段は閉じて、乾かし中の作品だけを見せる。
+    @State private var showsDryWorks = false
 
-    private var listedWorks: [WorkRecord] {
+    /// いま乾かし中の作品。
+    private var dryingWorks: [WorkRecord] {
+        let drying = store.works.filter { !$0.isDryNow }
         switch sort {
-        case .near: return store.sortedWorks
-        case .newest: return store.works.sorted { $0.createdAt > $1.createdAt }
+        case .near: return drying.sorted { $0.dryDate() < $1.dryDate() }
+        case .newest: return drying.sorted { $0.createdAt > $1.createdAt }
         }
+    }
+
+    /// すでに乾いた作品。一覧の下にまとめる。
+    private var dryWorks: [WorkRecord] {
+        store.works.filter(\.isDryNow).sorted { $0.createdAt > $1.createdAt }
     }
 
     private var line: UrumaruLine? {
@@ -59,7 +68,7 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.top, 4)
 
-                StageView(face: mascotFace, mascot: 96, height: 132, onTapMascot: talk)
+                StageView(face: mascotFace, mascot: 96, height: 110, onTapMascot: talk)
 
                 RetroPanel(padding: 12) {
                     Text(line?.text ?? "今日はどの絵を登録する？")
@@ -72,16 +81,18 @@ struct HomeView: View {
                 }
                 .animation(.easeInOut(duration: 0.18), value: chatterIndex)
 
-                RetroButton(title: "＋ 新しく作品を登録する", kind: .primary) {
-                    onRegister()
+                if store.works.isEmpty {
+                    RetroButton(title: "＋ 新しく作品を登録する", kind: .primary) {
+                        onRegister()
+                    }
                 }
 
                 HStack(spacing: 8) {
-                    Text("乾燥中の作品一覧（\(store.works.count)件）")
+                    Text("乾燥中の作品一覧（\(dryingWorks.count)件）")
                         .font(Retro.font(12))
                         .foregroundStyle(Retro.inkSoft)
                     Spacer(minLength: 8)
-                    if store.works.count >= 2 {
+                    if dryingWorks.count >= 2 {
                         Button {
                             sort = sort.toggled
                         } label: {
@@ -108,9 +119,16 @@ struct HomeView: View {
                             .foregroundStyle(Retro.inkSoft)
                     }
                 } else {
-                    ForEach(listedWorks) { work in
+                    if dryingWorks.isEmpty {
+                        Text("いま乾かし中の作品はありません")
+                            .font(Retro.font(11))
+                            .foregroundStyle(Retro.inkSoft)
+                            .padding(.vertical, 2)
+                    }
+                    ForEach(dryingWorks) { work in
                         workRow(work)
                     }
+                    drySection
                 }
             }
             .padding(.horizontal, 16)
@@ -123,6 +141,34 @@ struct HomeView: View {
     /// うるまるをさわったとき。前回とちがうセリフに切り替える。
     private func talk() {
         chatterIndex = UrumaruChatter.nextIndex(after: chatterIndex)
+    }
+
+    /// 乾いた作品の折りたたみ行。
+    @ViewBuilder
+    private var drySection: some View {
+        if !dryWorks.isEmpty {
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) { showsDryWorks.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    PixelArrowView(height: 8, color: Retro.inkSoft)
+                        .rotationEffect(.degrees(showsDryWorks ? 90 : 0))
+                    Text("乾いた作品（\(dryWorks.count)件）")
+                        .font(Retro.font(12))
+                        .foregroundStyle(Retro.inkSoft)
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if showsDryWorks {
+                ForEach(dryWorks) { work in
+                    workRow(work)
+                }
+            }
+        }
     }
 
     private func workRow(_ work: WorkRecord) -> some View {

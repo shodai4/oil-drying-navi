@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-/// 「新規登録」タブの流れ（作品名 → STEP 1/6〜6/6 → 結果）。
+/// 「新規登録」タブの流れ（作品名 → 条件をまとめて選ぶ → 結果）。
 final class NewWorkFlow: ObservableObject {
     enum Stage: Equatable {
         case name
@@ -11,19 +11,19 @@ final class NewWorkFlow: ObservableObject {
 
     @Published var stage: Stage = .name
     @Published var title = ""
-    @Published var step = 0
-    @Published var answers: [Int] = []
+    /// 5問の回答（下地・画用液・絵具の色・塗りの厚み・部屋の状態）。
+    @Published var answers: [Int] = DryingQuestion.defaults(month: NewWorkFlow.currentMonth)
     @Published var picks: [HolbeinCatalog.Paint] = []
     @Published var manufacturer: DryingManufacturer = .none
     @Published var finish: WorkFinish = .overpaint
     @Published var record: WorkRecord?
     @Published var showingCatalog = false
 
-    var totalSteps: Int { DryingQuestion.allCases.count }
-
-    var currentQuestion: DryingQuestion {
-        DryingQuestion.allCases[min(max(step, 0), totalSteps - 1)]
+    static var currentMonth: Int {
+        Calendar.current.component(.month, from: Date())
     }
+
+    var totalQuestions: Int { DryingQuestion.allCases.count }
 
     var autoTitle: String {
         let formatter = DateFormatter()
@@ -35,8 +35,7 @@ final class NewWorkFlow: ObservableObject {
     func reset() {
         stage = .name
         title = ""
-        step = 0
-        answers = []
+        answers = DryingQuestion.defaults(month: Self.currentMonth)
         picks = []
         manufacturer = .none
         finish = .overpaint
@@ -61,7 +60,8 @@ final class NewWorkFlow: ObservableObject {
         stage = .name
     }
 
-    /// 作品名の画面から質問へ。名前が空（サイズだけ）なら自動の名前を付ける。
+    /// 作品名の画面から条件の画面へ。名前が空（サイズだけ）なら自動の名前を付ける。
+    /// 条件は季節に合わせた初期値から始める。
     func proceedFromName() {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = SizeNotation.namePart(of: trimmed)
@@ -74,74 +74,68 @@ final class NewWorkFlow: ObservableObject {
         } else {
             title = trimmed
         }
+        answers = DryingQuestion.defaults(month: Self.currentMonth)
         stage = .questions
-        step = 0
-        answers = []
     }
 
-    func choose(_ index: Int, store: WorkStore) {
-        guard currentQuestion.options.indices.contains(index) else { return }
-        // 乾燥区分を選び直したら、絵具名で選んだ色は解除する。
-        if currentQuestion == .pigment {
+    func selectedIndex(for question: DryingQuestion) -> Int? {
+        guard let position = DryingQuestion.allCases.firstIndex(of: question),
+              answers.indices.contains(position) else { return nil }
+        return answers[position]
+    }
+
+    /// チップで選び直す。絵具の色を選び直したら、名前で選んだ色は解除する。
+    func choose(_ index: Int, for question: DryingQuestion) {
+        guard let position = DryingQuestion.allCases.firstIndex(of: question),
+              question.options.indices.contains(index) else { return }
+        if question == .pigment {
             picks = []
         }
-        setAnswer(index, at: step)
-        if currentQuestion == .finish, WorkFinish.allCases.indices.contains(index) {
-            finish = WorkFinish.allCases[index]
-        }
-        if step < totalSteps - 1 {
-            withAnimation(.easeInOut(duration: 0.18)) { step += 1 }
-        } else {
-            complete(store: store)
-        }
-    }
-
-    func goBack() {
-        guard step > 0 else { return }
-        withAnimation(.easeInOut(duration: 0.18)) { step -= 1 }
-        if answers.count > step {
-            answers.removeSubrange(step...)
-        }
-    }
-
-    /// 絵具カタログで「決定」したとき。色を覚えて質問へ戻る。
-    func applyPicks(_ colors: [HolbeinCatalog.Paint]) {
-        picks = colors
-        guard !colors.isEmpty else { return }
-        if answers.indices.contains(2) {
-            answers[2] = 1
-        } else {
-            while answers.count < 2 { answers.append(0) }
+        while answers.count < totalQuestions {
             answers.append(1)
         }
+        answers[position] = index
+    }
+
+    /// 前回の条件が使えるか（件数と選択肢の範囲が合っているか）。
+    func canUseLastConditions(_ store: WorkStore) -> Bool {
+        guard let last = store.lastAnswers, last.count == totalQuestions else { return false }
+        for (index, question) in DryingQuestion.allCases.enumerated()
+        where !question.options.indices.contains(last[index]) {
+            return false
+        }
+        return true
+    }
+
+    /// 前回の条件を5項目そろってセットする。
+    @discardableResult
+    func applyLastConditions(_ store: WorkStore) -> Bool {
+        guard canUseLastConditions(store), let last = store.lastAnswers else { return false }
+        answers = last
+        picks = []
+        return true
+    }
+
+    /// 絵具カタログで「決定」したとき。色を覚えて条件の画面へ戻る。
+    func applyPicks(_ colors: [HolbeinCatalog.Paint]) {
+        picks = colors
         showingCatalog = false
     }
 
-    /// 絵具を選んだあと、その色のまま次のSTEPへ。
-    func advanceFromPicks() {
-        guard !picks.isEmpty, step < totalSteps - 1 else { return }
-        withAnimation(.easeInOut(duration: 0.18)) { step += 1 }
-    }
-
-    private func setAnswer(_ index: Int, at step: Int) {
-        if answers.indices.contains(step) {
-            answers[step] = index
-        } else {
-            while answers.count < step { answers.append(0) }
-            answers.append(index)
-        }
-    }
-
-    private func complete(store: WorkStore) {
+    /// 選んだ条件で診断して結果を出す。
+    @discardableResult
+    func completeRegistration(store: WorkStore) -> Bool {
         var picked: [DryingOption] = []
         for (index, question) in DryingQuestion.allCases.enumerated() {
-            guard answers.indices.contains(index), question.options.indices.contains(answers[index]) else { return }
+            guard answers.indices.contains(index), question.options.indices.contains(answers[index]) else { return false }
             picked.append(question.options[answers[index]])
         }
         let result = DryingResult(options: picked, manufacturer: manufacturer, catalogColors: picks)
         let record = WorkRecord(title: title, result: result, finish: finish)
         self.record = record
         store.add(record)
+        store.rememberAnswers(answers)
         withAnimation(.easeInOut(duration: 0.2)) { stage = .result }
+        return true
     }
 }

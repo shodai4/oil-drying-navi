@@ -4,16 +4,33 @@ import Combine
 /// 登録した作品の保存先（UserDefaults に JSON）。
 final class WorkStore: ObservableObject {
     static let storageKey = "oil-drying-works.v1"
+    static let lastAnswersKey = "oil-drying-last-answers.v1"
 
     @Published private(set) var works: [WorkRecord] = []
 
     private let defaults: UserDefaults
     private let key: String
+    private let lastAnswersStoreKey: String
 
-    init(defaults: UserDefaults = .standard, key: String = WorkStore.storageKey) {
+    init(
+        defaults: UserDefaults = .standard,
+        key: String = WorkStore.storageKey,
+        lastAnswersKey: String = WorkStore.lastAnswersKey
+    ) {
         self.defaults = defaults
         self.key = key
+        self.lastAnswersStoreKey = lastAnswersKey
         load()
+    }
+
+    /// 直前に登録した作品の条件（各質問で選んだ選択肢の番号）。
+    var lastAnswers: [Int]? {
+        defaults.array(forKey: lastAnswersStoreKey) as? [Int]
+    }
+
+    func rememberAnswers(_ answers: [Int]) {
+        guard !answers.isEmpty else { return }
+        defaults.set(answers, forKey: lastAnswersStoreKey)
     }
 
     func load() {

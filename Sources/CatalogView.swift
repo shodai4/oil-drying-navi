@@ -11,6 +11,8 @@ struct CatalogView: View {
     @State private var query = ""
     @State private var filter: DryingFilter = .all
     @State private var sort: CatalogSort = .family
+    /// タップで開く絵具の詳細。
+    @State private var detailColor: HolbeinCatalog.Paint?
 
     private var filtered: [HolbeinCatalog.Paint] {
         HolbeinCatalog.search(query).filter { filter.matches($0) }
@@ -81,6 +83,9 @@ struct CatalogView: View {
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .retroCanvasBackground()
+        .sheet(item: $detailColor) { color in
+            PaintDetailSheet(color: color)
+        }
     }
 
     private var header: some View {
@@ -187,27 +192,39 @@ struct CatalogView: View {
 
     private func row(_ color: HolbeinCatalog.Paint) -> some View {
         let selected = picks.contains(color)
-        return Button {
-            toggle(color)
-        } label: {
-            HStack(spacing: 10) {
-                Rectangle()
-                    .fill(Color(hex: PaintSwatch.colorValue(for: color)))
-                    .frame(width: 26, height: 26)
-                    .overlay(Rectangle().strokeBorder(Retro.frame, lineWidth: 1))
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(color.name)
-                        .font(Retro.font(14))
-                        .foregroundStyle(Retro.ink)
-                        .multilineTextAlignment(.leading)
-                    Text("乾燥: \(DryingFilter.label(for: color))（\(color.dryingDays)日前後）")
-                        .font(Retro.font(11))
-                        .foregroundStyle(Retro.inkSoft)
+        return HStack(spacing: 10) {
+            Button {
+                if showsDecide {
+                    toggle(color)
+                } else {
+                    detailColor = color
                 }
+            } label: {
+                HStack(spacing: 10) {
+                    Rectangle()
+                        .fill(Color(hex: PaintSwatch.colorValue(for: color)))
+                        .frame(width: 26, height: 26)
+                        .overlay(Rectangle().strokeBorder(Retro.frame, lineWidth: 1))
 
-                Spacer(minLength: 4)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(color.name)
+                            .font(Retro.font(14))
+                            .foregroundStyle(Retro.ink)
+                            .multilineTextAlignment(.leading)
+                        Text("乾燥: \(DryingFilter.label(for: color))（\(color.dryingDays)日前後）")
+                            .font(Retro.font(11))
+                            .foregroundStyle(Retro.inkSoft)
+                    }
 
+                    Spacer(minLength: 4)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(RetroPressStyle())
+
+            Button {
+                toggle(color)
+            } label: {
                 ZStack {
                     Rectangle()
                         .fill(selected ? Retro.accent : Retro.panel)
@@ -219,17 +236,17 @@ struct CatalogView: View {
                             .foregroundStyle(Retro.panel)
                     }
                 }
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .overlay(alignment: .bottom) {
-                Rectangle()
-                    .fill(Retro.frameSoft.opacity(0.35))
-                    .frame(height: 1)
-            }
+            .buttonStyle(RetroPressStyle())
         }
-        .buttonStyle(RetroPressStyle())
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Retro.frameSoft.opacity(0.35))
+                .frame(height: 1)
+        }
     }
 
     private var footer: some View {
@@ -306,4 +323,84 @@ struct CatalogView: View {
     CatalogView(picks: .constant([]))
         .environment(\.font, Retro.font(15))
         .background(Retro.canvas)
+}
+
+/// 絵具1色の詳細。図鑑の行をタップすると、コンパクトなシートで開く。
+private struct PaintDetailSheet: View {
+    let color: HolbeinCatalog.Paint
+    @Environment(\.dismiss) private var dismiss
+
+    private var rows: [(String, String)] {
+        var items: [(String, String)] = []
+        items.append(("乾燥", color.dryingText))
+        if !color.opacity.isEmpty {
+            items.append(("透明性", color.opacity))
+        }
+        items.append(("耐光性", color.permanencyText))
+        if let price = HolbeinCatalog.price(size: "20ml", series: color.series) {
+            items.append(("20ml", HolbeinCatalog.yenText(price)))
+        }
+        items.append(("使用顔料", color.pigments.joined(separator: "・")))
+        if let ref = color.refs20.first {
+            items.append(("品番", ref))
+        }
+        return items
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Rectangle()
+                    .fill(Color(hex: PaintSwatch.colorValue(for: color)))
+                    .frame(width: 36, height: 36)
+                    .overlay(Rectangle().strokeBorder(Retro.frame, lineWidth: 1))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(color.name)
+                        .font(Retro.font(16))
+                        .foregroundStyle(Retro.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("\(color.family) ・ シリーズ\(color.series)")
+                        .font(Retro.font(11))
+                        .foregroundStyle(Retro.inkSoft)
+                }
+                Spacer(minLength: 8)
+                Button {
+                    dismiss()
+                } label: {
+                    Text("× 閉じる")
+                        .font(Retro.font(12))
+                        .foregroundStyle(Retro.inkSoft)
+                }
+                .buttonStyle(.plain)
+            }
+
+            VStack(spacing: 9) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(row.0)
+                            .font(Retro.font(12))
+                            .foregroundStyle(Retro.inkSoft)
+                        Spacer(minLength: 8)
+                        Text(row.1)
+                            .font(Retro.font(13))
+                            .foregroundStyle(Retro.ink)
+                            .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+
+            if color.needsSulfideCaution {
+                Text("シルバーホワイトとの混色を避ける色です。")
+                    .font(Retro.font(11))
+                    .foregroundStyle(Retro.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .presentationDetents([.medium])
+        .retroCanvasBackground()
+    }
 }

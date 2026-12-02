@@ -15,7 +15,6 @@ enum DryingQuestion: CaseIterable {
     case pigment
     case thickness
     case environment
-    case finish
 
     var title: String {
         switch self {
@@ -29,8 +28,6 @@ enum DryingQuestion: CaseIterable {
             return "塗りの厚みは？"
         case .environment:
             return "部屋の状態は？"
-        case .finish:
-            return WorkFinish.overpaint.questionTitle
         }
     }
 
@@ -68,9 +65,27 @@ enum DryingQuestion: CaseIterable {
                 DryingOption(label: "ふつう", factor: 1.0),
                 DryingOption(label: "暖かい・乾燥", factor: 0.7)
             ]
-        case .finish:
-            // 乾燥日数には影響しない（係数はすべて 1.0）。乾いたあとの案内だけを変える。
-            return WorkFinish.allCases.map { DryingOption(label: $0.label, factor: 1.0) }
+        }
+    }
+
+    /// 季節から決める「部屋の状態」の初期値。
+    /// 12〜2月は寒い・湿気、6月は梅雨で湿気、7〜8月は暖かい・乾燥、それ以外はふつう。
+    static func seasonalEnvironmentIndex(month: Int) -> Int {
+        switch month {
+        case 12, 1, 2, 6: return 0
+        case 7, 8: return 2
+        default: return 1
+        }
+    }
+
+    /// 最初から選んでおく回答（ふつう＋季節の部屋の状態）。
+    static func defaults(month: Int) -> [Int] {
+        allCases.map { question in
+            switch question {
+            case .medium: return 0
+            case .environment: return seasonalEnvironmentIndex(month: month)
+            default: return 1
+            }
         }
     }
 }

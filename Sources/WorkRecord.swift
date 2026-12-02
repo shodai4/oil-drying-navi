@@ -20,8 +20,6 @@ enum WorkFinish: String, CaseIterable, Codable, Identifiable {
         case .store: return "保管する"
         }
     }
-
-    var questionTitle: String { "このあとは？" }
 }
 
 struct WorkRecord: Codable, Identifiable, Equatable {
