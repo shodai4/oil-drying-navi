@@ -62,10 +62,11 @@ xcodebuild archive \
   -authenticationKeyID "$KEY_ID" \
   -authenticationKeyIssuerID "$ISSUER_ID" \
   DEVELOPMENT_TEAM="$TEAM_ID" \
-  CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
-# 署名を切ると、AdMob の UserMessagingPlatform.framework が未署名のまま残り、
-# アップロード時に ITMS-90035（Invalid Signature）で弾かれる。
-# アーカイブ時点でクラウド署名し、エクスポートで配布用に署名し直す。
+  CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+# アーカイブは署名なしで作り、エクスポート（クラウド署名）で配布用に署名する。
+# AdMob は動的フレームワークを同梱しないよう、ローカルパッケージで静的リンクしている
+# （同梱の UserMessagingPlatform が未署名のままだと ITMS-90035 で弾かれる）。
 
 echo "== アプリバンドルのフォント確認（UIAppFonts と実ファイル・実名の一致）"
 APP_PATH="$ARCHIVE/Products/Applications/${APP_NAME}.app"

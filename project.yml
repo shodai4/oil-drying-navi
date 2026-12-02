@@ -1,9 +1,8 @@
 name: OilDryingNavi
 
 packages:
-  GoogleMobileAds:
-    url: https://github.com/googleads/swift-package-manager-google-mobile-ads.git
-    from: "11.0.0"
+  GoogleMobileAdsLocal:
+    path: Vendor/GoogleMobileAds
 
 options:
   bundleIdPrefix: com.shodai4
@@ -33,7 +32,7 @@ targets:
       - path: Resources/Fonts
         buildPhase: resources
     dependencies:
-      - package: GoogleMobileAds
+      - package: GoogleMobileAdsLocal
         product: GoogleMobileAds
     settings:
       base:
