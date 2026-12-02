@@ -24,4 +24,4 @@ echo "${CHECKSUM}  ${ZIP}" | shasum -a 256 -c -
 unzip -q "$ZIP" -d Vendor
 rm -f "$ZIP"
 test -d "$DEST"
-echo "GoogleMobileAds.xcframework: 展開しました（$VERSION）"
+echo "GoogleMobileAds.xcframework: 展開しました（${VERSION}）"
