@@ -81,10 +81,10 @@ struct ContentView: View {
                 tab = .list
             }
         case .catalog:
-            CatalogView(picks: $catalogPicks) { colors in
+            CatalogView(picks: $catalogPicks, onStartFlow: { colors in
                 flow.start(with: colors)
                 tab = .newWork
-            }
+            })
         }
     }
 }
