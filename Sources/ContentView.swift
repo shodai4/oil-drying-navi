@@ -45,6 +45,12 @@ struct ContentView: View {
         .environmentObject(store)
         .environmentObject(flow)
         .tint(Retro.accent)
+        .onAppear {
+            WidgetBridge.update(from: store.works)
+        }
+        .onChange(of: store.works) { _, works in
+            WidgetBridge.update(from: works)
+        }
         .onChange(of: flow.stage) { _, stage in
             // 図鑑から登録をはじめて診断結果まで進んだら、図鑑側の選択は解除する。
             if stage == .result {
