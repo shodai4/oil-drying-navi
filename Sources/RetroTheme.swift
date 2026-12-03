@@ -144,14 +144,14 @@ struct RetroButton: View {
             HStack(spacing: 7) {
                 if showsCheck {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(foreground)
                 } else if showsArrow {
                     PixelArrowView(height: 9, color: arrowColor)
                         .opacity(enabled ? 1 : 0.4)
                 }
                 Text(title)
-                    .font(Retro.font(16))
+                    .font(Retro.font(17))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
@@ -216,9 +216,11 @@ struct RetroChip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(Retro.font(13))
+                .font(Retro.font(14))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 .foregroundStyle(selected ? Retro.accent : Retro.ink)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity)
                 .background(selected ? Retro.accentSoft : Retro.panel)
@@ -285,13 +287,17 @@ struct RetroInfoRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(label)
-                .font(Retro.font(13))
+                .font(Retro.font(14))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 .foregroundStyle(Retro.inkSoft)
             Spacer(minLength: 8)
             Text(value)
-                .font(Retro.font(14))
+                .font(Retro.font(15))
                 .foregroundStyle(valueColor)
                 .multilineTextAlignment(.trailing)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
         }
     }
 }
@@ -392,7 +398,9 @@ struct ScreenTopBar<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title)
-                .font(Retro.font(16))
+                .font(Retro.font(17))
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
                 .foregroundStyle(titleColor)
             Spacer(minLength: 8)
             trailing()
@@ -413,7 +421,7 @@ struct RetroNote: View {
 
     var body: some View {
         Text(text)
-            .font(Retro.font(12))
+            .font(Retro.font(13))
             .foregroundStyle(color)
             .lineSpacing(4)
             .fixedSize(horizontal: false, vertical: true)

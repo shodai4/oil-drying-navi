@@ -72,7 +72,7 @@ struct HomeView: View {
 
                 RetroPanel(padding: 12) {
                     Text(line?.text ?? "今日はどの絵を登録する？")
-                        .font(Retro.font(15))
+                        .font(Retro.font(16))
                         .foregroundStyle(Retro.ink)
                         .lineSpacing(4)
                         .fixedSize(horizontal: false, vertical: true)
@@ -89,7 +89,7 @@ struct HomeView: View {
 
                 HStack(spacing: 8) {
                     Text("乾燥中の作品一覧（\(dryingWorks.count)件）")
-                        .font(Retro.font(12))
+                        .font(Retro.font(14))
                         .foregroundStyle(Retro.inkSoft)
                     Spacer(minLength: 8)
                     if dryingWorks.count >= 2 {
@@ -98,7 +98,7 @@ struct HomeView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Text(sort.label)
-                                    .font(Retro.font(11))
+                                    .font(Retro.font(13))
                                     .foregroundStyle(Retro.inkSoft)
                                 PixelArrowView(height: 7, color: Retro.inkSoft)
                                     .rotationEffect(.degrees(90))
@@ -115,13 +115,13 @@ struct HomeView: View {
                 if store.works.isEmpty {
                     RetroPanel(fill: Retro.panelWarm, padding: 12) {
                         Text("まだ登録がありません")
-                            .font(Retro.font(12))
+                            .font(Retro.font(14))
                             .foregroundStyle(Retro.inkSoft)
                     }
                 } else {
                     if dryingWorks.isEmpty {
                         Text("いま乾かし中の作品はありません")
-                            .font(Retro.font(11))
+                            .font(Retro.font(14))
                             .foregroundStyle(Retro.inkSoft)
                             .padding(.vertical, 2)
                     }
@@ -154,7 +154,7 @@ struct HomeView: View {
                     PixelArrowView(height: 8, color: Retro.inkSoft)
                         .rotationEffect(.degrees(showsDryWorks ? 90 : 0))
                     Text("乾いた作品（\(dryWorks.count)件）")
-                        .font(Retro.font(12))
+                        .font(Retro.font(14))
                         .foregroundStyle(Retro.inkSoft)
                     Spacer(minLength: 0)
                 }
@@ -185,19 +185,21 @@ struct HomeView: View {
                                 .overlay(Rectangle().strokeBorder(Retro.frame, lineWidth: 1))
                         }
                         Text(work.titleText)
-                            .font(Retro.font(13))
+                            .font(Retro.font(15))
                             .foregroundStyle(Retro.ink)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                         if work.reminderAt != nil {
                             Image(systemName: "bell.fill")
-                                .font(.system(size: 9))
+                                .font(.system(size: 11))
                                 .foregroundStyle(Retro.accent)
                         }
                         Spacer(minLength: 4)
                         Text(work.listSubtitle)
-                            .font(Retro.font(11))
+                            .font(Retro.font(13))
                             .foregroundStyle(Retro.inkSoft)
                             .lineLimit(1)
+                            .layoutPriority(1)
                     }
                     PixelProgressBar(value: work.progress(), height: 10)
                 }
@@ -209,6 +211,6 @@ struct HomeView: View {
 
 #Preview {
     HomeView(store: WorkStore(), onRegister: {}, onOpen: { _ in })
-        .environment(\.font, Retro.font(15))
+        .environment(\.font, Retro.font(16))
         .background(Retro.canvas)
 }

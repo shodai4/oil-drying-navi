@@ -41,10 +41,10 @@ struct DryingWidgetView: View {
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("乾燥ナビ")
-                        .font(.system(size: 11))
+                        .font(.system(size: 13))
                         .foregroundStyle(inkSoft)
                     Text("乾燥中の作品はありません")
-                        .font(.system(size: 12))
+                        .font(.system(size: 14))
                         .foregroundStyle(ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
@@ -65,18 +65,20 @@ struct DryingWidgetView: View {
                     .frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(snapshot.title)
-                        .font(.system(size: 11))
+                        .font(.system(size: 13))
                         .foregroundStyle(inkSoft)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                     Text(snapshot.remainingDays == 0 ? "乾いたよ" : "あと \(snapshot.remainingDays) 日")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(accent)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
                 Spacer(minLength: 0)
             }
             Text(snapshot.dueText)
-                .font(.system(size: 10))
+                .font(.system(size: 13))
                 .foregroundStyle(inkSoft)
                 .lineLimit(1)
             ProgressView(value: snapshot.progress)

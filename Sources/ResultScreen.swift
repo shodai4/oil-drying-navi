@@ -92,7 +92,7 @@ struct ResultScreen: View {
                 ScreenTopBar(title: current.titleText) {
                     Button(action: onClose) {
                         Text(closeLabel)
-                            .font(Retro.font(12))
+                            .font(Retro.font(14))
                             .foregroundStyle(Retro.inkSoft)
                     }
                     .buttonStyle(.plain)
@@ -113,7 +113,7 @@ struct ResultScreen: View {
 
                 if let status {
                     Text(status)
-                        .font(Retro.font(11))
+                        .font(Retro.font(13))
                         .foregroundStyle(Retro.inkSoft)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -154,20 +154,20 @@ struct ResultScreen: View {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 6) {
                             Text("指触乾燥の目安")
-                                .font(Retro.font(11))
+                                .font(Retro.font(13))
                                 .foregroundStyle(Retro.inkSoft)
                             if current.isManuallyDry {
                                 Text("乾いた済み")
-                                    .font(Retro.font(10))
+                                    .font(Retro.font(13))
                                     .foregroundStyle(Retro.blue)
                             }
                             Button {
                                 showsBreakdown = true
                             } label: {
                                 Text("？")
-                                    .font(Retro.font(10))
+                                    .font(Retro.font(13))
                                     .foregroundStyle(Retro.inkSoft)
-                                    .frame(width: 16, height: 16)
+                                    .frame(width: 20, height: 20)
                                     .overlay(
                                         Rectangle().strokeBorder(Retro.frameSoft.opacity(0.7), lineWidth: 1)
                                     )
@@ -177,17 +177,17 @@ struct ResultScreen: View {
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text("約")
-                                .font(Retro.font(13))
+                                .font(Retro.font(15))
                                 .foregroundStyle(Retro.ink)
                             Text("\(current.adjustedTouchDays)")
-                                .font(Retro.font(32))
+                                .font(Retro.font(34))
                                 .foregroundStyle(Retro.accent)
                             Text("日")
-                                .font(Retro.font(13))
+                                .font(Retro.font(15))
                                 .foregroundStyle(Retro.ink)
                         }
                         Text("\(dayText) ごろ")
-                            .font(Retro.font(11))
+                            .font(Retro.font(13))
                             .foregroundStyle(Retro.inkSoft)
                         PixelProgressBar(value: current.progress(), height: 10)
                             .padding(.top, 2)
@@ -196,9 +196,9 @@ struct ResultScreen: View {
                     UrumaruView(face: current.face(), size: 96)
                 }
                 Text(current.advice())
-                    .font(Retro.font(11))
+                    .font(Retro.font(14))
                     .foregroundStyle(Retro.inkSoft)
-                    .lineSpacing(3)
+                    .lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -224,7 +224,7 @@ struct ResultScreen: View {
     private var finishRow: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("このあとは")
-                .font(Retro.font(13))
+                .font(Retro.font(14))
                 .foregroundStyle(Retro.inkSoft)
             Spacer(minLength: 8)
             Menu {
@@ -242,7 +242,7 @@ struct ResultScreen: View {
             } label: {
                 HStack(spacing: 4) {
                     Text(current.finish.label)
-                        .font(Retro.font(14))
+                        .font(Retro.font(15))
                         .foregroundStyle(Retro.ink)
                     PixelArrowView(height: 8, color: Retro.inkSoft)
                         .rotationEffect(.degrees(90))
@@ -257,39 +257,39 @@ struct ResultScreen: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Text("この日数の内訳")
-                    .font(Retro.font(15))
+                    .font(Retro.font(16))
                     .foregroundStyle(Retro.ink)
                 Spacer(minLength: 8)
                 Button {
                     showsBreakdown = false
                 } label: {
                     Text("× 閉じる")
-                        .font(Retro.font(12))
+                        .font(Retro.font(14))
                         .foregroundStyle(Retro.inkSoft)
                 }
                 .buttonStyle(.plain)
             }
 
             Text("標準の3日に、選んだ条件をかけ合わせて出しています。")
-                .font(Retro.font(11))
+                .font(Retro.font(13))
                 .foregroundStyle(Retro.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 7) {
                 ForEach(Array(current.conditions.enumerated()), id: \.offset) { _, condition in
                     Text(condition)
-                        .font(Retro.font(12))
+                        .font(Retro.font(14))
                         .foregroundStyle(Retro.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let adjustText = breakdownAdjustText {
                     Text(adjustText)
-                        .font(Retro.font(12))
+                        .font(Retro.font(14))
                         .foregroundStyle(Retro.blue)
                 }
                 if !current.catalogColors.isEmpty {
                     Text("色は公式カタログの実測日数で計算")
-                        .font(Retro.font(11))
+                        .font(Retro.font(13))
                         .foregroundStyle(Retro.inkSoft)
                 }
             }
@@ -300,16 +300,16 @@ struct ResultScreen: View {
 
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("指触乾燥")
-                    .font(Retro.font(12))
+                    .font(Retro.font(13))
                     .foregroundStyle(Retro.inkSoft)
                 Spacer(minLength: 8)
                 Text("約\(current.adjustedTouchDays)日（\(current.shortDateText)）")
-                    .font(Retro.font(13))
+                    .font(Retro.font(15))
                     .foregroundStyle(Retro.ink)
             }
 
             Text("重ね塗りは指触乾燥の2倍、ニスは60倍（30〜180日）で計算します。")
-                .font(Retro.font(11))
+                .font(Retro.font(13))
                 .foregroundStyle(Retro.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -337,11 +337,11 @@ struct ResultScreen: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text("選んだ絵具")
-                    .font(Retro.font(13))
+                    .font(Retro.font(14))
                     .foregroundStyle(Retro.inkSoft)
                 Spacer(minLength: 8)
                 Text("\(current.catalogColors.count)色")
-                    .font(Retro.font(11))
+                    .font(Retro.font(13))
                     .foregroundStyle(Retro.inkSoft)
             }
             ForEach(current.catalogColors) { color in
@@ -351,12 +351,12 @@ struct ResultScreen: View {
                         .frame(width: 14, height: 14)
                         .overlay(Rectangle().strokeBorder(Retro.frame, lineWidth: 1))
                     Text(color.name)
-                        .font(Retro.font(13))
+                        .font(Retro.font(14))
                         .foregroundStyle(Retro.ink)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 4)
                     Text(color.dryingText)
-                        .font(Retro.font(10))
+                        .font(Retro.font(13))
                         .foregroundStyle(Retro.inkSoft)
                         .lineLimit(1)
                 }
@@ -416,7 +416,7 @@ struct ResultScreen: View {
                     onNextLayer(current)
                 } label: {
                     Text("＋ 次の層")
-                        .font(Retro.font(12))
+                        .font(Retro.font(14))
                         .foregroundStyle(Retro.ink)
                         .padding(.vertical, 6)
                         .contentShape(Rectangle())
@@ -430,7 +430,7 @@ struct ResultScreen: View {
                 showsDeleteConfirm = true
             } label: {
                 Text("削除")
-                    .font(Retro.font(12))
+                    .font(Retro.font(14))
                     .foregroundStyle(Retro.warn)
                     .padding(.vertical, 6)
                     .contentShape(Rectangle())
@@ -452,7 +452,7 @@ struct ResultScreen: View {
     private func compactLabel(_ title: String) -> some View {
         HStack(spacing: 3) {
             Text(title)
-                .font(Retro.font(12))
+                .font(Retro.font(13))
                 .foregroundStyle(Retro.inkSoft)
             PixelArrowView(height: 7, color: Retro.inkSoft)
                 .rotationEffect(.degrees(90))

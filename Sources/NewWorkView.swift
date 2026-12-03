@@ -45,7 +45,7 @@ private struct NameStageView: View {
                         onOpenList()
                     } label: {
                         Text("× 戻る")
-                            .font(Retro.font(12))
+                            .font(Retro.font(14))
                             .foregroundStyle(Retro.inkSoft)
                     }
                     .buttonStyle(.plain)
@@ -54,11 +54,11 @@ private struct NameStageView: View {
                 StageView(face: flow.title.isEmpty ? .base : .happy, mascot: 96, height: 160)
 
                 Text("作品名（空欄で自動）")
-                    .font(Retro.font(11))
+                    .font(Retro.font(14))
                     .foregroundStyle(Retro.inkSoft)
 
                 TextField("風景画 S0号", text: $flow.title)
-                    .font(Retro.font(16))
+                    .font(Retro.font(17))
                     .foregroundStyle(Retro.ink)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -72,14 +72,14 @@ private struct NameStageView: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("サイズ（形と号数）")
-                        .font(Retro.font(11))
+                        .font(Retro.font(14))
                         .foregroundStyle(Retro.inkSoft)
                     SizePullDown(title: $flow.title)
                 }
 
                 if !flow.picks.isEmpty {
                     Text("選んだ絵具：\(flow.picks.map(\.name).joined(separator: "、"))")
-                        .font(Retro.font(11))
+                        .font(Retro.font(13))
                         .foregroundStyle(Retro.blue)
                         .lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
@@ -119,7 +119,7 @@ private struct SizePullDown: View {
         } label: {
             HStack(spacing: 8) {
                 Text(current?.token ?? "サイズを選ぶ")
-                    .font(Retro.font(15))
+                    .font(Retro.font(16))
                     .foregroundStyle(current == nil ? Retro.inkSoft : Retro.ink)
                 Spacer(minLength: 8)
                 PixelArrowView(height: 9, color: Retro.inkSoft)
@@ -174,7 +174,7 @@ private struct ConditionStageView: View {
                         flow.backToName()
                     } label: {
                         Text("× 戻る")
-                            .font(Retro.font(12))
+                            .font(Retro.font(14))
                             .foregroundStyle(Retro.inkSoft)
                     }
                     .buttonStyle(.plain)
@@ -182,7 +182,7 @@ private struct ConditionStageView: View {
 
                 HStack(spacing: 8) {
                     Text(flow.title)
-                        .font(Retro.font(12))
+                        .font(Retro.font(13))
                         .foregroundStyle(Retro.inkSoft)
                         .lineLimit(1)
                     Spacer(minLength: 8)
@@ -191,7 +191,7 @@ private struct ConditionStageView: View {
                             flow.applyLastConditions(store)
                         } label: {
                             Text("前回の条件をセット")
-                                .font(Retro.font(11))
+                                .font(Retro.font(13))
                                 .foregroundStyle(Retro.blue)
                                 .padding(.vertical, 6)
                                 .contentShape(Rectangle())
@@ -238,7 +238,7 @@ private struct ConditionStageView: View {
     private func section(_ question: DryingQuestion) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(question.title)
-                .font(Retro.font(13))
+                .font(Retro.font(15))
                 .foregroundStyle(Retro.ink)
 
             ChipFlow(spacing: 6, lineSpacing: 6) {
@@ -262,7 +262,7 @@ private struct ConditionStageView: View {
     private var pigmentExtras: some View {
         if !flow.picks.isEmpty {
             Text("絵具名で \(flow.picks.count) 色を選択中。この色で計算します。")
-                .font(Retro.font(11))
+                .font(Retro.font(13))
                 .foregroundStyle(Retro.accent)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -271,7 +271,7 @@ private struct ConditionStageView: View {
         } label: {
             HStack(spacing: 3) {
                 Text("絵具名で調べる")
-                    .font(Retro.font(11))
+                    .font(Retro.font(13))
                     .foregroundStyle(Retro.inkSoft)
                 PixelArrowView(height: 7, color: Retro.inkSoft)
                 Spacer(minLength: 0)
@@ -310,10 +310,10 @@ private struct ChoiceChip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(Retro.font(12))
+                .font(Retro.font(14))
                 .foregroundStyle(selected ? Retro.accent : Retro.ink)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 8)
                 .background(selected ? Retro.accentSoft : Retro.panel)
                 .overlay(
                     Rectangle().strokeBorder(

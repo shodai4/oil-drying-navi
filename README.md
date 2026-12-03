@@ -54,6 +54,7 @@
 - 起動時（`OilDryingNaviApp.init()`）に `BundledFont.registerBundledFonts()` で `CTFontManagerRegisterFontsForURL` 登録。バンドル直下と `Fonts/` の両方を探し、`CTFontDescriptor` から実際の PostScript 名を取り出して `Retro.fontName` に使う（`UIAppFonts` だけで黙ってシステムフォントに戻らないようにする）
 - `project.yml` の `sources` に `Resources/Fonts`（`buildPhase: resources`）を追加
 - フォントに含まれない `▶` `◀` は `PixelArrow`（SwiftUI の `Shape`）で描く
+- DotGothic16 は同じポイント数でもシステムフォントより小さく細く見えるため、画面の文字サイズはつぎの目安でそろえる。補足・ラベルは13pt以上、チップ・一覧・アドバイスなどよく読む文字は14〜16pt、ボタンと見出しは17pt。狭い場所は `lineLimit` と `minimumScaleFactor` で省略記号を出さない
 - 自己テストが TTF の `name` テーブル（PostScript名 `DotGothic16-Regular`）と `cmap`（画面に出る日本語の収録）を確認し、CI はさらに CoreText で名前解決と組版、バンドル内の `UIAppFonts` の実ファイルを検証する
 
 ## 構成

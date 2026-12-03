@@ -53,13 +53,13 @@ struct CatalogView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if filtered.isEmpty {
                         Text("この色名は見つかりませんでした。")
-                            .font(Retro.font(12))
+                            .font(Retro.font(14))
                             .foregroundStyle(Retro.inkSoft)
                             .padding(.top, 24)
                     } else if isGrouped {
                         ForEach(grouped) { group in
                             Text(group.id)
-                                .font(Retro.font(11))
+                                .font(Retro.font(13))
                                 .foregroundStyle(Retro.inkSoft)
                                 .padding(.top, 14)
                                 .padding(.bottom, 4)
@@ -96,7 +96,7 @@ struct CatalogView: View {
                         onDecide?()
                     } label: {
                         Text("決定(\(picks.count))")
-                            .font(Retro.font(13))
+                            .font(Retro.font(14))
                             .foregroundStyle(picks.isEmpty ? Retro.inkSoft : Retro.accent)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 5)
@@ -113,7 +113,7 @@ struct CatalogView: View {
                 if let onClose {
                     Button(action: onClose) {
                         Text("× 閉じる")
-                            .font(Retro.font(12))
+                            .font(Retro.font(14))
                             .foregroundStyle(Retro.inkSoft)
                     }
                     .buttonStyle(.plain)
@@ -126,10 +126,10 @@ struct CatalogView: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 13))
+                .font(.system(size: 15))
                 .foregroundStyle(Retro.inkSoft)
             TextField("絵具名で探す...", text: $query)
-                .font(Retro.font(14))
+                .font(Retro.font(16))
                 .foregroundStyle(Retro.ink)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -139,7 +139,7 @@ struct CatalogView: View {
                     query = ""
                 } label: {
                     Text("×")
-                        .font(Retro.font(14))
+                        .font(Retro.font(16))
                         .foregroundStyle(Retro.inkSoft)
                 }
                 .buttonStyle(.plain)
@@ -174,7 +174,7 @@ struct CatalogView: View {
             } label: {
                 HStack(spacing: 3) {
                     Text(sort.label)
-                        .font(Retro.font(11))
+                        .font(Retro.font(13))
                         .foregroundStyle(Retro.inkSoft)
                         .lineLimit(1)
                     PixelArrowView(height: 7, color: Retro.inkSoft)
@@ -203,16 +203,16 @@ struct CatalogView: View {
                 HStack(spacing: 10) {
                     Rectangle()
                         .fill(Color(hex: PaintSwatch.colorValue(for: color)))
-                        .frame(width: 26, height: 26)
+                        .frame(width: 28, height: 28)
                         .overlay(Rectangle().strokeBorder(Retro.frame, lineWidth: 1))
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(color.name)
-                            .font(Retro.font(14))
+                            .font(Retro.font(15))
                             .foregroundStyle(Retro.ink)
                             .multilineTextAlignment(.leading)
                         Text("乾燥: \(DryingFilter.label(for: color))（\(color.dryingDays)日前後）")
-                            .font(Retro.font(11))
+                            .font(Retro.font(13))
                             .foregroundStyle(Retro.inkSoft)
                     }
 
@@ -228,11 +228,11 @@ struct CatalogView: View {
                 ZStack {
                     Rectangle()
                         .fill(selected ? Retro.accent : Retro.panel)
-                        .frame(width: 20, height: 20)
+                        .frame(width: 22, height: 22)
                         .overlay(Rectangle().strokeBorder(Retro.frame, lineWidth: 1))
                     if selected {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(Retro.panel)
                     }
                 }
@@ -257,7 +257,7 @@ struct CatalogView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(picks.isEmpty ? "まだ選んでいないよ" : "\(picks.count)色 選択中！")
-                            .font(Retro.font(13))
+                            .font(Retro.font(14))
                             .foregroundStyle(picks.isEmpty ? Retro.inkSoft : Retro.ink)
                         Spacer(minLength: 4)
                         if !picks.isEmpty {
@@ -265,7 +265,7 @@ struct CatalogView: View {
                                 picks = []
                             } label: {
                                 Text("選択解除")
-                                    .font(Retro.font(11))
+                                    .font(Retro.font(13))
                                     .foregroundStyle(Retro.inkSoft)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 5)
@@ -277,7 +277,7 @@ struct CatalogView: View {
                         }
                     }
                     Text("乾きは『遅い方』に合わせるよ")
-                        .font(Retro.font(11))
+                        .font(Retro.font(13))
                         .foregroundStyle(Retro.inkSoft)
                         .lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
@@ -287,7 +287,7 @@ struct CatalogView: View {
                             onStartFlow(picks)
                         } label: {
                             Text("この \(picks.count) 色で登録する")
-                                .font(Retro.font(12))
+                                .font(Retro.font(14))
                                 .foregroundStyle(picks.isEmpty ? Retro.inkSoft.opacity(0.6) : Retro.accent)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 7)
@@ -321,7 +321,7 @@ struct CatalogView: View {
 
 #Preview {
     CatalogView(picks: .constant([]))
-        .environment(\.font, Retro.font(15))
+        .environment(\.font, Retro.font(16))
         .background(Retro.canvas)
 }
 
@@ -356,11 +356,11 @@ private struct PaintDetailSheet: View {
                     .overlay(Rectangle().strokeBorder(Retro.frame, lineWidth: 1))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(color.name)
-                        .font(Retro.font(16))
+                        .font(Retro.font(17))
                         .foregroundStyle(Retro.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("\(color.family) ・ シリーズ\(color.series)")
-                        .font(Retro.font(11))
+                        .font(Retro.font(13))
                         .foregroundStyle(Retro.inkSoft)
                 }
                 Spacer(minLength: 8)
@@ -368,7 +368,7 @@ private struct PaintDetailSheet: View {
                     dismiss()
                 } label: {
                     Text("× 閉じる")
-                        .font(Retro.font(12))
+                        .font(Retro.font(14))
                         .foregroundStyle(Retro.inkSoft)
                 }
                 .buttonStyle(.plain)
@@ -378,11 +378,11 @@ private struct PaintDetailSheet: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(row.0)
-                            .font(Retro.font(12))
+                            .font(Retro.font(13))
                             .foregroundStyle(Retro.inkSoft)
                         Spacer(minLength: 8)
                         Text(row.1)
-                            .font(Retro.font(13))
+                            .font(Retro.font(14))
                             .foregroundStyle(Retro.ink)
                             .multilineTextAlignment(.trailing)
                             .fixedSize(horizontal: false, vertical: true)
@@ -392,7 +392,7 @@ private struct PaintDetailSheet: View {
 
             if color.needsSulfideCaution {
                 Text("シルバーホワイトとの混色を避ける色です。")
-                    .font(Retro.font(11))
+                    .font(Retro.font(13))
                     .foregroundStyle(Retro.warn)
                     .fixedSize(horizontal: false, vertical: true)
             }

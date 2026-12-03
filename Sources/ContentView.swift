@@ -41,7 +41,7 @@ struct ContentView: View {
                     .background(Retro.panel.ignoresSafeArea(edges: .bottom))
             }
         }
-        .environment(\.font, Retro.font(15))
+        .environment(\.font, Retro.font(16))
         .environmentObject(store)
         .environmentObject(flow)
         .tint(Retro.accent)
@@ -99,9 +99,9 @@ struct RetroTabBar: View {
     @Binding var selection: AppTab
 
     /// バーの高さ。必ず有限値にして、縦に伸びないようにする。
-    private let barHeight: CGFloat = 52
+    private let barHeight: CGFloat = 58
     /// 仕切り線の高さ（指定しないと HStack の中で縦いっぱいに伸びる）。
-    private let dividerHeight: CGFloat = 28
+    private let dividerHeight: CGFloat = 32
 
     var body: some View {
         HStack(spacing: 0) {
@@ -114,7 +114,7 @@ struct RetroTabBar: View {
                             PixelArrowView(height: 8, color: Retro.accent)
                         }
                         Text(item.label)
-                            .font(Retro.font(12))
+                            .font(Retro.font(14))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                             .foregroundStyle(selection == item ? Retro.accent : Retro.inkSoft)
