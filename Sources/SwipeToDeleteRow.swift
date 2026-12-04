@@ -2,7 +2,8 @@ import SwiftUI
 
 /// 左スワイプで背後から「削除」ボタンが出る行。
 /// カードそのものの枠・余白・高さは変えず、位置だけを動かす。
-/// 縦スクロールは `simultaneousGesture` で邪魔しない。
+/// カードを Button で包むと、指を離したときのタップ確定がスワイプと競合して
+/// 開いたカードが戻ってしまうため、前面は onTapGesture で受ける。
 struct SwipeToDeleteRow<Content: View>: View {
     var isOpen: Bool
     var onReveal: () -> Void
@@ -13,6 +14,8 @@ struct SwipeToDeleteRow<Content: View>: View {
 
     /// 横に引っぱっている量（指の動きそのまま）。
     @State private var dragOffset: CGFloat = 0
+    /// このドラッグを横スワイプとして扱うか。一度決めたら指を離すまで変えない。
+    @State private var lockedAxis: Axis?
 
     private var offset: CGFloat {
         let base: CGFloat = isOpen ? -swipeDeleteButtonWidth : 0
@@ -21,32 +24,32 @@ struct SwipeToDeleteRow<Content: View>: View {
     }
 
     var body: some View {
-        Button {
-            if isOpen {
-                onHide()
-            } else {
-                onTap()
+        ZStack(alignment: .trailing) {
+            // 背面：右端の赤い「削除」。カードと同じ高さで、開いているときだけ押せる。
+            Button(action: onDelete) {
+                Text("削除")
+                    .font(Retro.font(14))
+                    .foregroundStyle(Retro.canvas)
+                    .frame(width: swipeDeleteButtonWidth)
+                    .frame(maxHeight: .infinity)
+                    .background(Retro.warn)
+                    .contentShape(Rectangle())
             }
-        } label: {
+            .buttonStyle(.plain)
+            .accessibilityLabel("削除")
+            .allowsHitTesting(isOpen)
+
+            // 前面：カード本体。位置だけを動かす。
             content()
-        }
-        .buttonStyle(RetroPressStyle())
-        // カードだけを動かし、赤い削除ボタンは行の右端に残す。
-        .offset(x: offset)
-        .background(alignment: .trailing) {
-            GeometryReader { geo in
-                Button(action: onDelete) {
-                    Text("削除")
-                        .font(Retro.font(14))
-                        .foregroundStyle(Retro.canvas)
-                        .frame(width: swipeDeleteButtonWidth, height: geo.size.height)
-                        .background(Retro.warn)
-                        .contentShape(Rectangle())
+                .contentShape(Rectangle())
+                .offset(x: offset)
+                .onTapGesture {
+                    if isOpen {
+                        onHide()
+                    } else {
+                        onTap()
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("削除")
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .trailing)
-            }
         }
         // カードが行の外へはみ出さないように、行の幅で切る（セルのスワイプと同じ見え方）。
         .clipped()
@@ -54,18 +57,31 @@ struct SwipeToDeleteRow<Content: View>: View {
     }
 
     private var swipe: some Gesture {
-        DragGesture(minimumDistance: 12)
+        DragGesture(minimumDistance: 16)
             .onChanged { value in
-                guard isHorizontal(value) else { return }
+                if lockedAxis == nil {
+                    // 最初に大きく動いた向きで、このドラッグの扱いを決める。
+                    let dx = abs(value.translation.width)
+                    let dy = abs(value.translation.height)
+                    guard dx > dy else { return }
+                    lockedAxis = .horizontal
+                }
+                guard lockedAxis == .horizontal else { return }
                 dragOffset = value.translation.width
             }
             .onEnded { value in
-                guard isHorizontal(value) else {
+                let wasHorizontal = lockedAxis == .horizontal
+                lockedAxis = nil
+                guard wasHorizontal else {
                     withAnimation(.easeOut(duration: 0.16)) { dragOffset = 0 }
                     return
                 }
                 let base: CGFloat = isOpen ? -swipeDeleteButtonWidth : 0
-                let shouldOpen = base + value.translation.width < -swipeDeleteButtonWidth / 2
+                let settled = base + value.translation.width
+                // 指を速く払ったときは、離した位置より先まで行き先を見る。
+                let predicted = base + value.predictedEndTranslation.width
+                let shouldOpen = settled < -swipeDeleteButtonWidth * 0.4
+                    || predicted < -swipeDeleteButtonWidth
                 withAnimation(.easeOut(duration: 0.16)) {
                     dragOffset = 0
                     if shouldOpen {
@@ -75,10 +91,6 @@ struct SwipeToDeleteRow<Content: View>: View {
                     }
                 }
             }
-    }
-
-    private func isHorizontal(_ value: DragGesture.Value) -> Bool {
-        abs(value.translation.width) > abs(value.translation.height)
     }
 }
 
