@@ -64,17 +64,26 @@ struct ReminderDraft {
     let fireDate: Date
 }
 
+/// 通知の確認シートに渡す、事前入力の内容。
+struct NotificationDraft {
+    let title: String
+    let message: String
+    let fireDate: Date
+}
+
 /// 結果画面から開くシート（同時に1枚だけ）。
 private enum ResultSheet: Identifiable {
     case breakdown
     case calendar(EKEvent)
     case reminder(ReminderDraft)
+    case notification(NotificationDraft)
 
     var id: String {
         switch self {
         case .breakdown: return "breakdown"
         case .calendar: return "calendar"
         case .reminder: return "reminder"
+        case .notification: return "notification"
         }
     }
 }
@@ -130,7 +139,7 @@ struct ResultScreen: View {
                     showsCheck: current.reminderAt != nil,
                     kind: .primary
                 ) {
-                    scheduleReminder()
+                    prepareNotification()
                 }
 
                 if let status {
@@ -166,6 +175,14 @@ struct ResultScreen: View {
                 ) { title, notes, fireDate in
                     saveReminder(title: title, notes: notes, fireDate: fireDate)
                 }
+            case .notification(let draft):
+                LocalNotificationSheet(
+                    title: draft.title,
+                    message: draft.message,
+                    fireDate: draft.fireDate
+                ) { title, message, fireDate in
+                    saveNotification(title: title, message: message, fireDate: fireDate)
+                }
             }
         }
         .alert(alertKind?.title ?? "", isPresented: isShowingAlert) {
@@ -194,7 +211,7 @@ struct ResultScreen: View {
                                 .font(Retro.font(13))
                                 .foregroundStyle(Retro.inkSoft)
                             if current.isManuallyDry {
-                                Text("乾いた済み")
+                                Text("乾燥済み")
                                     .font(Retro.font(13))
                                     .foregroundStyle(Retro.blue)
                             }
@@ -441,7 +458,7 @@ struct ResultScreen: View {
                 Button("+1日") { adjust(1) }
                 Button("+3日") { adjust(3) }
                 Divider()
-                Button(current.isManuallyDry ? "乾燥中に戻す" : "乾いた済みにする") {
+                Button(current.isManuallyDry ? "乾燥中に戻す" : "乾燥済みにする") {
                     toggleManualDry()
                 }
             } label: {
@@ -730,17 +747,12 @@ struct ResultScreen: View {
 
     // MARK: 通知
 
-    private func scheduleReminder() {
-        // 予約に使う値はボタンを押した時点（メインスレッド）で確定させる。
+    /// 通知は押した瞬間に予約せず、許可を確かめてから内容を見直す確認シートを開く。
+    private func prepareNotification() {
         let record = current
-        let plan = NotificationPlan.make(
-            dryDate: record.dryDate(),
-            now: Date(),
-            dayLabel: record.shortDateText
-        )
+        let fireDate = NotificationPlan.proposedFireDate(dryDate: record.dryDate(), now: Date())
         let title = notificationTitle(for: record)
-        let identifier = WorkDeletion.notificationIdentifier(for: record)
-        let workStore = store
+        let message = LocalNotificationSheet.defaultMessage
 
         Task { @MainActor in
             let center = UNUserNotificationCenter.current()
@@ -763,9 +775,32 @@ struct ResultScreen: View {
                 return
             }
 
+            // 許可のアラートが閉じきってから確認シートを出す。
+            try? await Task.sleep(for: .milliseconds(250))
+            sheet = .notification(NotificationDraft(title: title, message: message, fireDate: fireDate))
+        }
+    }
+
+    /// 確認シートで「予約する」を押したとき。編集された内容で予約する。
+    private func saveNotification(title: String, message: String, fireDate: Date) {
+        let record = current
+        let identifier = WorkDeletion.notificationIdentifier(for: record)
+        let plan = NotificationPlan.make(fireDate: fireDate, now: Date())
+        let workStore = store
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalTitle = trimmedTitle.isEmpty ? notificationTitle(for: record) : trimmedTitle
+        let trimmedMessage = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalMessage = trimmedMessage.isEmpty ? LocalNotificationSheet.defaultMessage : trimmedMessage
+
+        sheet = nil
+
+        Task { @MainActor in
+            // シートが閉じきってから予約して、アラートがシートの裏に出ないようにする。
+            try? await Task.sleep(for: .milliseconds(320))
+
             let content = UNMutableNotificationContent()
-            content.title = title
-            content.body = "塗面にそっと触れて、乾きを確かめてみましょう。"
+            content.title = finalTitle
+            content.body = finalMessage
             content.sound = .default
 
             let trigger: UNNotificationTrigger
@@ -780,6 +815,7 @@ struct ResultScreen: View {
                 )
             }
 
+            let center = UNUserNotificationCenter.current()
             center.removePendingNotificationRequests(withIdentifiers: [identifier])
             do {
                 try await center.add(

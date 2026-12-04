@@ -40,13 +40,9 @@ struct ReminderSheet: View {
                 .buttonStyle(.plain)
             }
 
-            field("タイトル") {
+            RetroField(label: "タイトル") {
                 TextField("", text: $title)
-                    .font(Retro.font(15))
-                    .foregroundStyle(Retro.ink)
-                    .textFieldStyle(.plain)
                     .lineLimit(1)
-                    .retroField()
             }
 
             HStack(alignment: .center, spacing: 10) {
@@ -62,13 +58,9 @@ struct ReminderSheet: View {
                 .labelsHidden()
             }
 
-            field("メモ") {
+            RetroField(label: "メモ", size: 14) {
                 TextField("", text: $notes, axis: .vertical)
-                    .font(Retro.font(14))
-                    .foregroundStyle(Retro.ink)
-                    .textFieldStyle(.plain)
                     .lineLimit(2...4)
-                    .retroField()
             }
 
             RetroButton(title: "追加する", showsArrow: false, showsCheck: true, kind: .primary) {
@@ -81,30 +73,5 @@ struct ReminderSheet: View {
         .padding(20)
         .presentationDetents([.medium, .large])
         .retroCanvasBackground()
-    }
-
-    @ViewBuilder
-    private func field<Content: View>(
-        _ label: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label)
-                .font(Retro.font(13))
-                .foregroundStyle(Retro.inkSoft)
-            content()
-        }
-    }
-}
-
-private extension View {
-    /// レトロな入力欄（パネル色の地に細い枠）。
-    func retroField() -> some View {
-        self
-            .padding(.horizontal, 9)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Retro.panel)
-            .overlay(Rectangle().strokeBorder(Retro.frameSoft, lineWidth: 1))
     }
 }

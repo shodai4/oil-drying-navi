@@ -57,41 +57,55 @@ struct NotificationPlan: Equatable {
     let trigger: Trigger
     let label: String
 
-    /// 予定日から予約内容を決める。過去・直前・不正な日付でも必ず有効な値が返る。
-    static func make(
+    /// 確認シートに出す初期日時。予定日が過去・直前なら、直近で知らせる時刻。
+    static func proposedFireDate(
         dryDate: Date,
         now: Date = Date(),
-        calendar: Calendar = .current,
-        dayLabel: String? = nil
+        calendar: Calendar = .current
+    ) -> Date {
+        guard let fire = ReminderSchedule.fireDate(on: dryDate, calendar: calendar) else {
+            return now.addingTimeInterval(fallbackInterval)
+        }
+        // minimumLeadTime ちょうどは「間に合わない」側に倒す（境界を決めておく）。
+        guard fire.timeIntervalSince(now) > ReminderSchedule.minimumLeadTime else {
+            return now.addingTimeInterval(fallbackInterval)
+        }
+        return fire
+    }
+
+    /// 確認シートで選ばれた日時から予約内容を決める。
+    /// 1分以上先ならカレンダー通知、それ以外は60秒後の代替（UNUserNotificationCenter は60秒未満で例外を投げる）。
+    static func make(
+        fireDate: Date,
+        now: Date = Date(),
+        calendar: Calendar = .current
     ) -> NotificationPlan {
         let fallback = NotificationPlan(
             trigger: .after(fallbackInterval),
             label: "1分後"
         )
 
-        guard let fire = ReminderSchedule.fireDate(on: dryDate, calendar: calendar) else {
-            return fallback
-        }
-        // minimumLeadTime ちょうどは「間に合わない」側に倒す（境界を決めておく）。
-        guard fire.timeIntervalSince(now) > ReminderSchedule.minimumLeadTime else {
-            return fallback
-        }
-        let components = ReminderSchedule.dateComponents(for: fire, calendar: calendar)
+        guard fireDate.timeIntervalSince(now) >= minimumInterval else { return fallback }
+        let components = ReminderSchedule.dateComponents(for: fireDate, calendar: calendar)
         guard ReminderSchedule.isValid(components) else { return fallback }
-
-        let month = components.month ?? 1
-        let day = components.day ?? 1
-        let label: String
-        if let dayLabel, !dayLabel.isEmpty {
-            label = "\(dayLabel)10:00"
-        } else {
-            label = "\(month)月\(day)日 10:00"
-        }
-        return NotificationPlan(trigger: .onDate(components), label: label)
+        return NotificationPlan(trigger: .onDate(components), label: dateLabel(for: fireDate, calendar: calendar))
     }
+
+    /// 画面に出す日時（例：12月4日（金）10:00）。
+    static func dateLabel(for date: Date, calendar: Calendar = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ja_JP")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "M月d日（E）H:mm"
+        return formatter.string(from: date)
+    }
+
+    /// カレンダー通知に必要な余裕。これ未満は代替の60秒後に倒す。
+    static var minimumInterval: TimeInterval { 60 }
 
     /// UNTimeIntervalNotificationTrigger に渡す秒数。必ず 60 秒以上にする。
     static var fallbackInterval: TimeInterval {
-        max(60, ReminderSchedule.fallbackInterval)
+        max(minimumInterval, ReminderSchedule.fallbackInterval)
     }
 }

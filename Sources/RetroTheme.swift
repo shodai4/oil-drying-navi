@@ -65,6 +65,30 @@ struct RetroPanel<Content: View>: View {
     }
 }
 
+/// 確認シートの「項目名＋入力欄」。地はパネル色、枠は細め。
+struct RetroField<Content: View>: View {
+    let label: String
+    var size: CGFloat = 15
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label)
+                .font(Retro.font(13))
+                .foregroundStyle(Retro.inkSoft)
+            content()
+                .font(Retro.font(size))
+                .foregroundStyle(Retro.ink)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Retro.panel)
+                .overlay(Rectangle().strokeBorder(Retro.frameSoft, lineWidth: 1))
+        }
+    }
+}
+
 /// 二重枠だけを足す（背景を自分で描くカード用）。
 struct RetroFrameOverlay: ViewModifier {
     func body(content: Content) -> some View {

@@ -134,6 +134,8 @@ struct HomeView: View {
                     }
                     drySection
                 }
+
+                atricoCard
             }
             .padding(.horizontal, 16)
             .padding(.top, 6)
@@ -165,6 +167,30 @@ struct HomeView: View {
     /// うるまるをさわったとき。前回とちがうセリフに切り替える。
     private func talk() {
         chatterIndex = UrumaruChatter.nextIndex(after: chatterIndex)
+    }
+
+    /// 姉妹アプリ『アトリコ』の紹介。広告と紛れないよう、静かな1枚だけ置く。
+    private var atricoCard: some View {
+        Link(destination: URL(string: "https://apps.apple.com/jp/app/id6835244770")!) {
+            RetroPanel(fill: Retro.panelWarm, padding: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("姉妹アプリ「アトリコ」")
+                            .font(Retro.font(14))
+                            .foregroundStyle(Retro.ink)
+                        Text("色や画材の検索ならこちら")
+                            .font(Retro.font(13))
+                            .foregroundStyle(Retro.inkSoft)
+                    }
+                    Spacer(minLength: 8)
+                    Text("App Store ›")
+                        .font(Retro.font(13))
+                        .foregroundStyle(Retro.accent)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 6)
     }
 
     /// 乾いた作品の折りたたみ行。

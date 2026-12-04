@@ -360,20 +360,25 @@ if let antique = paint("アンティーク ブルー No.2") {
 }
 check(HolbeinCatalog.paint(id: colors[0].id)?.name == colors[0].name, "品番から絵具を引けない")
 
-// MARK: - 通知・リマインダーの予約日時（build 14 のクラッシュ対策）
+// MARK: - 通知の予約日時（build 14 のクラッシュ対策・build 35 の確認シート）
 
 check(NotificationPlan.fallbackInterval >= 60, "代替の通知間隔が60秒未満（UNUserNotificationCenter が例外を投げる）")
+check(NotificationPlan.minimumInterval >= 60, "カレンダー通知に回す最短の余裕が60秒未満")
 
 let planNow = jstDate(2026, 12, 1, 9)
 
-// 予定日が先 → 予定日の10:00に1回
-let futurePlan = NotificationPlan.make(dryDate: jstDate(2026, 12, 4), now: planNow, calendar: jst)
+// 確認シートの初期日時は予定日の 10:00
+let proposed = NotificationPlan.proposedFireDate(dryDate: jstDate(2026, 12, 4), now: planNow, calendar: jst)
+check(proposed == jstDate(2026, 12, 4, 10), "確認シートの初期日時が予定日の10:00にならない")
+
+// 予定日が先 → 選んだ日時のカレンダー通知
+let futurePlan = NotificationPlan.make(fireDate: proposed, now: planNow, calendar: jst)
 if case let .onDate(components) = futurePlan.trigger {
     check(components.year == 2026 && components.month == 12 && components.day == 4, "通知の日付が予定日にならない")
     check(components.hour == 10 && components.minute == 0 && components.second == 0, "通知の時刻が10:00にならない")
     check(components.timeZone != nil, "通知の日時要素にタイムゾーンがない")
     check(ReminderSchedule.isValid(components), "通知の日時要素が不完全")
-    check(futurePlan.label.hasSuffix("10:00"), "予約ラベルが10:00で終わらない: \(futurePlan.label)")
+    check(futurePlan.label == "12月4日（金）10:00", "予約ラベルが日時になっていない: \(futurePlan.label)")
 } else {
     failures.append("3日後の予定がカレンダー通知にならない")
 }
@@ -383,14 +388,10 @@ check(
     "予定日の10:00にならない"
 )
 
-// 表示用のラベルに予定日の表記を差し込める
-let labelledPlan = NotificationPlan.make(
-    dryDate: jstDate(2026, 12, 4), now: planNow, calendar: jst, dayLabel: "12月4日（金）"
-)
-check(labelledPlan.label == "12月4日（金）10:00", "予約ラベルの組み立て: \(labelledPlan.label)")
-
-// 予定日が過去 → 60秒後に
-let pastPlan = NotificationPlan.make(dryDate: jstDate(2026, 11, 28), now: planNow, calendar: jst)
+// 予定日が過去 → 初期日時は60秒後、予約も代替
+let pastProposal = NotificationPlan.proposedFireDate(dryDate: jstDate(2026, 11, 28), now: planNow, calendar: jst)
+check(pastProposal == planNow.addingTimeInterval(60), "過去の予定で確認シートの初期日時が60秒後にならない")
+let pastPlan = NotificationPlan.make(fireDate: pastProposal, now: planNow, calendar: jst)
 if case let .after(interval) = pastPlan.trigger {
     check(interval >= 60, "代替の秒数が60秒未満: \(interval)")
     check(pastPlan.label == "1分後", "過去の予定のラベルが違う: \(pastPlan.label)")
@@ -399,35 +400,51 @@ if case let .after(interval) = pastPlan.trigger {
 }
 
 // 当日の朝 → その日の10:00
-let todayPlan = NotificationPlan.make(dryDate: jstDate(2026, 12, 1), now: planNow, calendar: jst)
-if case let .onDate(components) = todayPlan.trigger {
-    check(components.day == 1 && components.hour == 10, "当日の10:00にならない")
-} else {
-    failures.append("当日の朝の予定がカレンダー通知にならない")
+let todayProposal = NotificationPlan.proposedFireDate(dryDate: jstDate(2026, 12, 1), now: planNow, calendar: jst)
+check(todayProposal == jstDate(2026, 12, 1, 10), "当日の朝の予定がその日の10:00にならない")
+
+// 10:00 までちょうど2分 → 確認シートは代替（境界は決め打ち）
+let twoMinutesBefore = jstDate(2026, 12, 1, 10).addingTimeInterval(-120)
+check(
+    NotificationPlan.proposedFireDate(dryDate: jstDate(2026, 12, 1), now: twoMinutesBefore, calendar: jst)
+        == twoMinutesBefore.addingTimeInterval(60),
+    "ちょうど2分前で代替の初期日時にならない"
+)
+
+// 10:00 の3分前 → 予定日ぴったり
+check(
+    NotificationPlan.proposedFireDate(
+        dryDate: jstDate(2026, 12, 1),
+        now: jstDate(2026, 12, 1, 10).addingTimeInterval(-180),
+        calendar: jst
+    ) == jstDate(2026, 12, 1, 10),
+    "3分前でも予定日の10:00にならない"
+)
+
+// 選んだ日時が60秒未満先・過去 → 必ず60秒後の代替（例外を投げない）
+for offset in [-300, -1, 0, 1, 30, 59] {
+    let plan = NotificationPlan.make(
+        fireDate: planNow.addingTimeInterval(TimeInterval(offset)),
+        now: planNow,
+        calendar: jst
+    )
+    if case let .after(interval) = plan.trigger {
+        check(interval >= 60, "60秒未満の日時に代替の間隔が60秒未満: \(interval)")
+    } else {
+        failures.append("60秒未満の日時（\(offset)秒）がカレンダー通知になっている")
+    }
 }
 
-// 10:00 までちょうど2分 → 間に合わない側（境界は決め打ち）
-let boundaryPlan = NotificationPlan.make(
-    dryDate: jstDate(2026, 12, 1), now: jstDate(2026, 12, 1, 10).addingTimeInterval(-120), calendar: jst
-)
-if case .after = boundaryPlan.trigger {} else { failures.append("境界（ちょうど2分前）で代替にならない") }
-
-// 10:00 の3分前 → カレンダー通知
-let justInTime = NotificationPlan.make(
-    dryDate: jstDate(2026, 12, 1), now: jstDate(2026, 12, 1, 10).addingTimeInterval(-180), calendar: jst
-)
-if case .onDate = justInTime.trigger {} else { failures.append("3分前でもカレンダー通知にならない") }
-
-// 10:00 を過ぎている → 代替
-let passedPlan = NotificationPlan.make(
-    dryDate: jstDate(2026, 12, 1), now: jstDate(2026, 12, 1, 10).addingTimeInterval(300), calendar: jst
-)
-if case .after = passedPlan.trigger {} else { failures.append("時刻を過ぎた予定で代替にならない") }
+// ちょうど 60 秒先からカレンダー通知に切り替わる
+let justInTime = NotificationPlan.make(fireDate: planNow.addingTimeInterval(60), now: planNow, calendar: jst)
+if case .onDate = justInTime.trigger {} else { failures.append("60秒先の日時でカレンダー通知にならない") }
 
 // どの条件でも「0秒以下」の通知を作らない
 for offset in -300...300 {
     let plan = NotificationPlan.make(
-        dryDate: jstDate(2026, 12, 1), now: jstDate(2026, 12, 1, 10).addingTimeInterval(TimeInterval(offset)), calendar: jst
+        fireDate: jstDate(2026, 12, 1, 10).addingTimeInterval(TimeInterval(offset)),
+        now: jstDate(2026, 12, 1, 10),
+        calendar: jst
     )
     if case let .after(interval) = plan.trigger {
         check(interval >= 60, "0秒以下の通知が作られた: \(interval)")
@@ -439,6 +456,10 @@ if let resultData = fileData("Sources/ResultScreen.swift"), let result = String(
     check(!result.contains("requestAuthorization(options: [.alert, .sound]) {"), "通知の許可をコールバックで受けると @State をバックグラウンドから触って落ちる")
     check(result.contains("Task { @MainActor in"), "通知・カレンダー処理がメインアクターに固定されていない")
     check(result.contains("retroCanvasBackground()"), "診断結果画面に地色の指定がない（シートが暗くなる）")
+    check(result.contains("sheet = .notification("), "通知が確認シートを開かずに直接予約されている")
+    check(!result.contains("scheduleReminder"), "通知を確認なしで予約する関数が残っている")
+    check(!result.contains("乾いた済み"), "「乾いた済み」の表記が残っている")
+    check(result.contains("乾燥済みにする"), "「乾燥済みにする」の表記になっていない")
 }
 
 // カレンダー・リマインダーの利用目的（iOS 17 以降のフルアクセスと旧キーの両方）
@@ -479,10 +500,34 @@ if let reminderSheet = sourceText("Sources/ReminderSheet.swift") {
     failures.append("Sources/ReminderSheet.swift がない")
 }
 
+if let notificationSheet = sourceText("Sources/LocalNotificationSheet.swift") {
+    check(notificationSheet.contains("リマインド通知"), "通知の確認シートの見出しが違う")
+    check(notificationSheet.contains("予約する"), "通知の確認シートに予約ボタンがない")
+    check(notificationSheet.contains("DatePicker"), "通知の日時を直せない")
+    check(notificationSheet.contains("× 閉じる"), "通知の確認シートに閉じるボタンがない")
+    check(
+        notificationSheet.contains("塗面にそっと触れて、乾きを確かめてみましょう。"),
+        "通知メッセージの初期値が違う"
+    )
+} else {
+    failures.append("Sources/LocalNotificationSheet.swift がない")
+}
+
+if let result = sourceText("Sources/ResultScreen.swift") {
+    check(result.contains("UNCalendarNotificationTrigger(dateMatching: components, repeats: false)"), "日時ぴったりの通知予約がない")
+    check(result.contains("timeInterval: max(60, interval)"), "60秒未満の通知を防ぐ下限がない")
+    check(result.contains("updated.reminderAt = Date()"), "通知を予約しても予約済みにならない")
+}
+
 if let home = sourceText("Sources/HomeView.swift"), let row = sourceText("Sources/SwipeToDeleteRow.swift") {
     check(home.contains("SwipeToDeleteRow("), "一覧のカードがスワイプ削除になっていない")
     check(home.contains("この作品を削除しますか？"), "一覧の削除に確認がない")
     check(home.contains("WorkDeletion.perform"), "一覧の削除で iOS の予定・リマインダーを片づけていない")
+    check(home.contains("姉妹アプリ「アトリコ」"), "ホームにアトリコの紹介カードがない")
+    check(
+        home.contains("https://apps.apple.com/jp/app/id6835244770"),
+        "アトリコの App Store リンクが違う"
+    )
     check(row.contains("DragGesture"), "スワイプの判定がない")
 } else {
     failures.append("スワイプ削除のファイルがない")
