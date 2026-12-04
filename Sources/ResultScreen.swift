@@ -57,6 +57,28 @@ enum ResultAlert: String, Identifiable {
     }
 }
 
+/// リマインダーの確認シートに渡す、事前入力の内容。
+struct ReminderDraft {
+    let title: String
+    let notes: String
+    let fireDate: Date
+}
+
+/// 結果画面から開くシート（同時に1枚だけ）。
+private enum ResultSheet: Identifiable {
+    case breakdown
+    case calendar(EKEvent)
+    case reminder(ReminderDraft)
+
+    var id: String {
+        switch self {
+        case .breakdown: return "breakdown"
+        case .calendar: return "calendar"
+        case .reminder: return "reminder"
+        }
+    }
+}
+
 struct ResultScreen: View {
     @EnvironmentObject private var store: WorkStore
     @Environment(\.openURL) private var openURL
@@ -66,7 +88,7 @@ struct ResultScreen: View {
     @State private var alertKind: ResultAlert?
     @State private var eventStore = EKEventStore()
     @State private var showsDeleteConfirm = false
-    @State private var showsBreakdown = false
+    @State private var sheet: ResultSheet?
 
     var closeLabel: String = "一覧へ"
     let onClose: () -> Void
@@ -128,8 +150,23 @@ struct ResultScreen: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .retroCanvasBackground()
-        .sheet(isPresented: $showsBreakdown) {
-            breakdownSheet
+        .sheet(item: $sheet) { item in
+            switch item {
+            case .breakdown:
+                breakdownSheet
+            case .calendar(let event):
+                CalendarEventEditor(store: eventStore, event: event) { saved in
+                    finishCalendarEditor(saved: saved, event: event)
+                }
+            case .reminder(let draft):
+                ReminderSheet(
+                    title: draft.title,
+                    notes: draft.notes,
+                    fireDate: draft.fireDate
+                ) { title, notes, fireDate in
+                    saveReminder(title: title, notes: notes, fireDate: fireDate)
+                }
+            }
         }
         .alert(alertKind?.title ?? "", isPresented: isShowingAlert) {
             if alertKind?.opensSettings == true {
@@ -162,7 +199,7 @@ struct ResultScreen: View {
                                     .foregroundStyle(Retro.blue)
                             }
                             Button {
-                                showsBreakdown = true
+                                sheet = .breakdown
                             } label: {
                                 Text("？")
                                     .font(Retro.font(13))
@@ -261,7 +298,7 @@ struct ResultScreen: View {
                     .foregroundStyle(Retro.ink)
                 Spacer(minLength: 8)
                 Button {
-                    showsBreakdown = false
+                    sheet = nil
                 } label: {
                     Text("× 閉じる")
                         .font(Retro.font(14))
@@ -378,7 +415,7 @@ struct ResultScreen: View {
                     }
                 }
                 Button {
-                    addToCalendar()
+                    prepareCalendarEvent()
                 } label: {
                     if current.calendarAt != nil {
                         Label("iOSカレンダー（登録済み）", systemImage: "checkmark")
@@ -387,7 +424,7 @@ struct ResultScreen: View {
                     }
                 }
                 Button {
-                    addToReminder()
+                    prepareReminder()
                 } label: {
                     if current.reminderListAt != nil {
                         Label("リマインダー（登録済み）", systemImage: "checkmark")
@@ -415,7 +452,7 @@ struct ResultScreen: View {
                 Button {
                     onNextLayer(current)
                 } label: {
-                    Text("＋ 次の層")
+                    Text("＋ 重ね塗り")
                         .font(Retro.font(14))
                         .foregroundStyle(Retro.ink)
                         .padding(.vertical, 6)
@@ -438,7 +475,8 @@ struct ResultScreen: View {
             .buttonStyle(.plain)
             .alert("この作品を削除しますか？", isPresented: $showsDeleteConfirm) {
                 Button("削除する", role: .destructive) {
-                    store.remove(id: current.id)
+                    // iOS カレンダー・リマインダー・通知も一緒に片づける。
+                    WorkDeletion.perform(current, store: store)
                     onClose()
                 }
                 Button("キャンセル", role: .cancel) {}
@@ -508,14 +546,15 @@ struct ResultScreen: View {
 
     // MARK: カレンダー
 
-    private func addToCalendar() {
+    /// 予定を組み立て、iOS 標準のカレンダー追加画面（EKEventEditViewController）を開く。
+    /// ここでは保存しない。保存は標準画面の「追加」に任せる。
+    private func prepareCalendarEvent() {
         let events = eventStore
         let record = current
         let title = eventTitle(for: record)
         let notes = notesText(for: record)
         let calendar = Calendar.current
         let day = calendar.startOfDay(for: record.dryDate(calendar: calendar))
-        let workStore = store
 
         // EventKit の問い合わせはメインアクターの async で行い、@State は触らない。
         Task { @MainActor in
@@ -528,10 +567,16 @@ struct ResultScreen: View {
                 alertKind = .calendarDenied
                 return
             }
-            guard let target = events.defaultCalendarForNewEvents else {
+            // 許可のアラートが閉じきってから標準画面を出す。
+            try? await Task.sleep(for: .milliseconds(250))
+
+            guard let target = events.defaultCalendarForNewEvents
+                ?? events.calendars(for: .event).first(where: { $0.allowsContentModifications })
+            else {
                 alertKind = .calendarFailed
                 return
             }
+
             let event = EKEvent(eventStore: events)
             event.calendar = target
             event.title = title
@@ -540,29 +585,34 @@ struct ResultScreen: View {
             // 終日予定を1日にするときは start と同じ日を入れる（EventKit の作法）。
             event.endDate = day
             event.notes = notes
-            do {
-                try events.save(event, span: .thisEvent, commit: true)
-                var updated = record
-                updated.calendarAt = Date()
-                current = updated
-                workStore.update(updated)
-                status = "カレンダーに登録しました（\(record.shortDateText)）"
-            } catch {
-                alertKind = .calendarFailed
-            }
+            sheet = .calendar(event)
         }
+    }
+
+    /// 標準画面が閉じたとき。追加されたときだけ「登録済み」にする。
+    private func finishCalendarEditor(saved: Bool, event: EKEvent) {
+        sheet = nil
+        guard saved else { return }
+        var updated = current
+        updated.calendarAt = Date()
+        // 作品を消すときに一緒に消せるよう、登録された予定の識別子を覚えておく。
+        updated.calendarEventIdentifier = event.eventIdentifier
+        current = updated
+        store.update(updated)
+        status = "カレンダーに登録しました（\(updated.shortDateText)）"
     }
 
     // MARK: リマインダー
 
-    private func addToReminder() {
+    /// リマインダーは iOS 標準の編集画面がないため、先に内容を確かめる確認シートを開く。
+    private func prepareReminder() {
         let events = eventStore
         let record = current
         let title = eventTitle(for: record)
         let notes = notesText(for: record)
         let calendar = Calendar.current
-        let fireDate = ReminderSchedule.fireDate(on: record.dryDate(calendar: calendar), calendar: calendar)
-        let workStore = store
+        let fallback = ReminderSchedule.fireDate(on: record.dryDate(calendar: calendar), calendar: calendar)
+            ?? Date()
 
         Task { @MainActor in
             do {
@@ -574,37 +624,68 @@ struct ResultScreen: View {
                 alertKind = .reminderDenied
                 return
             }
-            guard let target = events.defaultCalendarForNewReminders() else {
+            // 許可のアラートが閉じきってから確認シートを出す。
+            try? await Task.sleep(for: .milliseconds(250))
+
+            guard events.defaultCalendarForNewReminders() != nil else {
+                alertKind = .reminderFailed
+                return
+            }
+            sheet = .reminder(ReminderDraft(title: title, notes: notes, fireDate: fallback))
+        }
+    }
+
+    /// 確認シートで「追加」を押したとき。編集された内容でリマインダーを作る。
+    private func saveReminder(title: String, notes: String, fireDate: Date) {
+        let events = eventStore
+        let record = current
+        let calendar = Calendar.current
+        let workStore = store
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalTitle = trimmed.isEmpty ? eventTitle(for: record) : trimmed
+
+        sheet = nil
+
+        Task { @MainActor in
+            // シートが閉じきってから処理して、アラートがシートの裏に出ないようにする。
+            try? await Task.sleep(for: .milliseconds(320))
+
+            var components = ReminderSchedule.dateComponents(for: fireDate, calendar: calendar)
+            // EKReminder の期日は日時要素だけで渡す（Calendar そのものは持たせない）。
+            components.calendar = nil
+            guard ReminderSchedule.isValid(components),
+                  let target = events.defaultCalendarForNewReminders()
+            else {
                 alertKind = .reminderFailed
                 return
             }
 
             let reminder = EKReminder(eventStore: events)
             reminder.calendar = target
-            reminder.title = title
+            reminder.title = finalTitle
             reminder.notes = notes
-            if let fireDate {
-                var components = ReminderSchedule.dateComponents(for: fireDate, calendar: calendar)
-                // EKReminder の期日は日時要素だけで渡す（Calendar そのものは持たせない）。
-                components.calendar = nil
-                guard ReminderSchedule.isValid(components) else {
-                    alertKind = .reminderFailed
-                    return
-                }
-                reminder.dueDateComponents = components
-                reminder.addAlarm(EKAlarm(absoluteDate: fireDate))
-            }
+            reminder.dueDateComponents = components
+            reminder.addAlarm(EKAlarm(absoluteDate: fireDate))
             do {
                 try events.save(reminder, commit: true)
                 var updated = record
                 updated.reminderListAt = Date()
+                // 作品を消すときに一緒に消せるよう、登録されたリマインダーの識別子を覚えておく。
+                updated.reminderIdentifier = reminder.calendarItemIdentifier
                 current = updated
                 workStore.update(updated)
-                status = "リマインダーに追加しました（\(record.shortDateText)10:00）"
+                status = "リマインダーに追加しました（\(ResultScreen.dateText(fireDate))）"
             } catch {
                 alertKind = .reminderFailed
             }
         }
+    }
+
+    private static func dateText(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ja_JP")
+        formatter.dateFormat = "M月d日（E）H:mm"
+        return formatter.string(from: date)
     }
 
     // MARK: Googleカレンダー
@@ -658,7 +739,7 @@ struct ResultScreen: View {
             dayLabel: record.shortDateText
         )
         let title = notificationTitle(for: record)
-        let identifier = "touch-dry-\(record.id.uuidString)"
+        let identifier = WorkDeletion.notificationIdentifier(for: record)
         let workStore = store
 
         Task { @MainActor in

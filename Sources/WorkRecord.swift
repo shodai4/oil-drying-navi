@@ -42,6 +42,11 @@ struct WorkRecord: Codable, Identifiable, Equatable {
     var calendarAt: Date?
     var reminderListAt: Date?
     var googleAt: Date?
+    /// このアプリから登録した iOS カレンダーの予定（削除時に片づけるための識別子）。
+    /// 古い保存データには無いので Optional。
+    var calendarEventIdentifier: String?
+    /// このアプリから登録したリマインダー（同じく削除用の識別子）。
+    var reminderIdentifier: String?
 
     init(
         id: UUID = UUID(),
@@ -58,7 +63,9 @@ struct WorkRecord: Codable, Identifiable, Equatable {
         dayOffset: Int? = nil,
         calendarAt: Date? = nil,
         reminderListAt: Date? = nil,
-        googleAt: Date? = nil
+        googleAt: Date? = nil,
+        calendarEventIdentifier: String? = nil,
+        reminderIdentifier: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -75,6 +82,8 @@ struct WorkRecord: Codable, Identifiable, Equatable {
         self.calendarAt = calendarAt
         self.reminderListAt = reminderListAt
         self.googleAt = googleAt
+        self.calendarEventIdentifier = calendarEventIdentifier
+        self.reminderIdentifier = reminderIdentifier
     }
 
     init(title: String, result: DryingResult, finish: WorkFinish, createdAt: Date = Date()) {

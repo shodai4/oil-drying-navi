@@ -285,6 +285,30 @@ if let data = try? encoder.encode(record), let decoded = try? decoder.decode(Wor
     failures.append("作品記録を JSON にできない")
 }
 
+// 削除時に iOS の予定・リマインダーを片づけるための識別子（古い保存データとも互換）
+var linked = record
+linked.calendarEventIdentifier = "EV-TEST-1"
+linked.reminderIdentifier = "RM-TEST-1"
+if let data = try? encoder.encode(linked), let decoded = try? decoder.decode(WorkRecord.self, from: data) {
+    check(decoded.calendarEventIdentifier == "EV-TEST-1", "カレンダーの識別子が保存されない")
+    check(decoded.reminderIdentifier == "RM-TEST-1", "リマインダーの識別子が保存されない")
+} else {
+    failures.append("識別子つきの作品記録を読み書きできない")
+}
+
+// 識別子を持たない以前の保存データを読めるか
+if let data = try? encoder.encode(record),
+   var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+    object.removeValue(forKey: "calendarEventIdentifier")
+    object.removeValue(forKey: "reminderIdentifier")
+    if let legacy = try? JSONSerialization.data(withJSONObject: object),
+       let decoded = try? decoder.decode(WorkRecord.self, from: legacy) {
+        check(decoded.calendarEventIdentifier == nil && decoded.reminderIdentifier == nil, "古い保存データに識別子が入ってしまう")
+    } else {
+        failures.append("識別子のない古い保存データを読めない")
+    }
+}
+
 // MARK: - 表情の使い分け（9種すべてに届く）
 
 var faces = Set<UrumaruFace>()
@@ -427,6 +451,55 @@ if let infoData = fileData("Resources/Info.plist"),
     }
 } else {
     failures.append("Info.plist を読めない")
+}
+
+// カレンダーは iOS 標準の追加画面、リマインダーは確認シート、一覧はスワイプ削除
+func sourceText(_ path: String) -> String? {
+    guard let data = fileData(path) else { return nil }
+    return String(data: data, encoding: .utf8)
+}
+
+if let editor = sourceText("Sources/CalendarEventEditor.swift") {
+    check(editor.contains("EKEventEditViewController"), "カレンダー追加画面が iOS 標準の編集画面になっていない")
+    check(editor.contains("didCompleteWith"), "カレンダー追加画面の結果を受け取っていない")
+} else {
+    failures.append("Sources/CalendarEventEditor.swift がない")
+}
+
+if let result = sourceText("Sources/ResultScreen.swift") {
+    check(result.contains("sheet = .calendar(event)"), "カレンダー追加画面をシートで開いていない")
+    check(!result.contains("try events.save(event"), "カレンダーを確認画面なしで直接登録している")
+    check(result.contains("＋ 重ね塗り"), "「次の層」ボタンの名前が「重ね塗り」になっていない")
+}
+
+if let reminderSheet = sourceText("Sources/ReminderSheet.swift") {
+    check(reminderSheet.contains("追加する"), "リマインダーの確認シートに追加ボタンがない")
+    check(reminderSheet.contains("DatePicker"), "リマインダーの日時を直せない")
+} else {
+    failures.append("Sources/ReminderSheet.swift がない")
+}
+
+if let home = sourceText("Sources/HomeView.swift"), let row = sourceText("Sources/SwipeToDeleteRow.swift") {
+    check(home.contains("SwipeToDeleteRow("), "一覧のカードがスワイプ削除になっていない")
+    check(home.contains("この作品を削除しますか？"), "一覧の削除に確認がない")
+    check(home.contains("WorkDeletion.perform"), "一覧の削除で iOS の予定・リマインダーを片づけていない")
+    check(row.contains("DragGesture"), "スワイプの判定がない")
+} else {
+    failures.append("スワイプ削除のファイルがない")
+}
+
+if let deletion = sourceText("Sources/WorkDeletion.swift") {
+    check(deletion.contains("removePendingNotificationRequests"), "削除時に通知予約をキャンセルしていない")
+    check(deletion.contains("remove(event, span: .thisEvent"), "削除時にカレンダーの予定を消していない")
+    check(deletion.contains("remove(reminder, commit: true)"), "削除時にリマインダーを消していない")
+} else {
+    failures.append("Sources/WorkDeletion.swift がない")
+}
+
+if let result = sourceText("Sources/ResultScreen.swift") {
+    check(result.contains("WorkDeletion.perform(current, store: store)"), "結果画面の削除で iOS の予定・リマインダーを片づけていない")
+    check(result.contains("updated.calendarEventIdentifier = event.eventIdentifier"), "カレンダーの識別子を覚えていない")
+    check(result.contains("updated.reminderIdentifier = reminder.calendarItemIdentifier"), "リマインダーの識別子を覚えていない")
 }
 
 // MARK: - うるまるのひとこと（トップページでさわると話す）

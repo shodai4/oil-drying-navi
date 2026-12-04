@@ -41,6 +41,8 @@ targets:
       - sdk: CoreMedia.framework
       - sdk: CoreTelephony.framework
       - sdk: CoreVideo.framework
+      - sdk: EventKit.framework
+      - sdk: EventKitUI.framework
       - sdk: JavaScriptCore.framework
       - sdk: MediaPlayer.framework
       - sdk: MessageUI.framework

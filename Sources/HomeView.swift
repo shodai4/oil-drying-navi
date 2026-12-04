@@ -28,6 +28,10 @@ struct HomeView: View {
     @State private var sort: WorkListSort = .near
     /// 乾いた作品の折りたたみ。普段は閉じて、乾かし中の作品だけを見せる。
     @State private var showsDryWorks = false
+    /// スワイプで削除ボタンを出している作品。
+    @State private var swipeOpenID: UUID?
+    /// 削除の確認待ちの作品。
+    @State private var pendingDelete: WorkRecord?
 
     /// いま乾かし中の作品。
     private var dryingWorks: [WorkRecord] {
@@ -136,6 +140,26 @@ struct HomeView: View {
             .padding(.bottom, 28)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .alert("この作品を削除しますか？", isPresented: isShowingDeleteConfirm) {
+            Button("削除する", role: .destructive) {
+                if let work = pendingDelete {
+                    // iOS カレンダー・リマインダー・通知も一緒に片づける。
+                    WorkDeletion.perform(work, store: store)
+                }
+                pendingDelete = nil
+                swipeOpenID = nil
+            }
+            Button("キャンセル", role: .cancel) { pendingDelete = nil }
+        } message: {
+            Text("削除すると元に戻せません。")
+        }
+    }
+
+    private var isShowingDeleteConfirm: Binding<Bool> {
+        Binding(
+            get: { pendingDelete != nil },
+            set: { if !$0 { pendingDelete = nil } }
+        )
     }
 
     /// うるまるをさわったとき。前回とちがうセリフに切り替える。
@@ -172,9 +196,20 @@ struct HomeView: View {
     }
 
     private func workRow(_ work: WorkRecord) -> some View {
-        Button {
-            onOpen(work)
-        } label: {
+        SwipeToDeleteRow(
+            isOpen: swipeOpenID == work.id,
+            onReveal: { swipeOpenID = work.id },
+            onHide: { if swipeOpenID == work.id { swipeOpenID = nil } },
+            onTap: {
+                // どれかが開いているときは、まず閉じる。
+                if swipeOpenID != nil {
+                    swipeOpenID = nil
+                } else {
+                    onOpen(work)
+                }
+            },
+            onDelete: { pendingDelete = work }
+        ) {
             RetroPanel(padding: 10) {
                 VStack(alignment: .leading, spacing: 7) {
                     HStack(spacing: 7) {
@@ -205,7 +240,6 @@ struct HomeView: View {
                 }
             }
         }
-        .buttonStyle(RetroPressStyle())
     }
 }
 
