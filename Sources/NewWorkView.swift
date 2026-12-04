@@ -205,7 +205,10 @@ private struct ConditionStageView: View {
                 }
 
                 RetroButton(title: "診断する", kind: .primary) {
-                    flow.completeRegistration(store: store)
+                    if flow.completeRegistration(store: store) {
+                        // 2回に1回だけ、結果画面に切り替わったあとで広告を出す。
+                        InterstitialAdManager.shared.registrationCompleted()
+                    }
                 }
                 .padding(.top, 4)
             }

@@ -22,6 +22,7 @@ swiftc -O -o "$RUNNER_TEMP/catalog-selftest" \
   Sources/HolbeinCatalog.swift Sources/DryingModel.swift Sources/WorkRecord.swift \
   Sources/PaintSwatch.swift Sources/CatalogFilter.swift Sources/Urumaru.swift \
   Sources/NotificationPlan.swift Sources/UrumaruChatter.swift \
+  Sources/RegistrationCounter.swift \
   scripts/selftest/TrueTypeFont.swift scripts/selftest/main.swift
 "$RUNNER_TEMP/catalog-selftest"
 

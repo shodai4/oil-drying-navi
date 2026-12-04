@@ -496,6 +496,42 @@ if let deletion = sourceText("Sources/WorkDeletion.swift") {
     failures.append("Sources/WorkDeletion.swift がない")
 }
 
+// 登録後のインタースティシャル（初回は出さず、2回に1回）
+for count in 1...8 {
+    check(
+        RegistrationCounter.showsAd(afterRegistration: count) == (count % 2 == 0),
+        "登録\(count)回目の広告表示が2回に1回になっていない"
+    )
+}
+if let suite = UserDefaults(suiteName: "selftest.registration-counter") {
+    suite.removeObject(forKey: RegistrationCounter.key)
+    let counter = RegistrationCounter(defaults: suite)
+    check(counter.count == 0, "登録回数の初期値が0でない")
+    check(counter.countUp() == 1, "登録回数が1にならない")
+    check(counter.countUp() == 2, "登録回数が2にならない")
+    check(counter.count == 2, "登録回数が保存されない")
+    suite.removeObject(forKey: RegistrationCounter.key)
+} else {
+    failures.append("登録回数の保存先を作れない")
+}
+
+if let interstitial = sourceText("Sources/InterstitialAdManager.swift") {
+    check(
+        interstitial.contains("ca-app-pub-5739782559889389/2871213405"),
+        "登録後広告のユニットIDが違う"
+    )
+    check(interstitial.contains("present(fromRootViewController:"), "ロード済みの広告を最前面から出していない")
+} else {
+    failures.append("Sources/InterstitialAdManager.swift がない")
+}
+
+if let newWork = sourceText("Sources/NewWorkView.swift") {
+    check(
+        newWork.contains("InterstitialAdManager.shared.registrationCompleted()"),
+        "登録完了時に広告を呼んでいない"
+    )
+}
+
 if let result = sourceText("Sources/ResultScreen.swift") {
     check(result.contains("WorkDeletion.perform(current, store: store)"), "結果画面の削除で iOS の予定・リマインダーを片づけていない")
     check(result.contains("updated.calendarEventIdentifier = event.eventIdentifier"), "カレンダーの識別子を覚えていない")

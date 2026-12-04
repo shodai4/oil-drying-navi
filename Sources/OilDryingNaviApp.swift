@@ -11,7 +11,12 @@ struct OilDryingNaviApp: App {
         // アプリを開いたままでも通知が出るようにする（予約の確認用）。
         NotificationPresenter.shared.activate()
         // AdMob の初期化（アプリIDは Info.plist の GADApplicationIdentifier）。
-        GADMobileAds.sharedInstance().start(completionHandler: nil)
+        GADMobileAds.sharedInstance().start { _ in
+            // 登録後インタースティシャルの1本目を先に読み込んでおく。
+            DispatchQueue.main.async {
+                InterstitialAdManager.shared.preload()
+            }
+        }
     }
 
     var body: some Scene {
