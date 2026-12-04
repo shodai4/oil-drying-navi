@@ -388,16 +388,22 @@ check(
     "予定日の10:00にならない"
 )
 
-// 予定日が過去 → 初期日時は60秒後、予約も代替
+// 予定日が過去 → 初期日時は直近の60秒後、予約もその時刻の通知
 let pastProposal = NotificationPlan.proposedFireDate(dryDate: jstDate(2026, 11, 28), now: planNow, calendar: jst)
 check(pastProposal == planNow.addingTimeInterval(60), "過去の予定で確認シートの初期日時が60秒後にならない")
 let pastPlan = NotificationPlan.make(fireDate: pastProposal, now: planNow, calendar: jst)
-if case let .after(interval) = pastPlan.trigger {
-    check(interval >= 60, "代替の秒数が60秒未満: \(interval)")
-    check(pastPlan.label == "1分後", "過去の予定のラベルが違う: \(pastPlan.label)")
+if case let .onDate(components) = pastPlan.trigger {
+    check(components.hour == 9 && components.minute == 1, "過去の予定で直近の時刻にならない: \(pastPlan.label)")
 } else {
-    failures.append("過去の予定で代替の予約にならない")
+    failures.append("過去の予定で直近の通知にならない")
 }
+
+// 30秒後を選んだときは、60秒後の代替（ラベルも「1分後」）
+let tooSoon = NotificationPlan.make(fireDate: planNow.addingTimeInterval(30), now: planNow, calendar: jst)
+check(
+    tooSoon.trigger == .after(60) && tooSoon.label == "1分後",
+    "直近の日時で60秒後の代替にならない: \(tooSoon.label)"
+)
 
 // 当日の朝 → その日の10:00
 let todayProposal = NotificationPlan.proposedFireDate(dryDate: jstDate(2026, 12, 1), now: planNow, calendar: jst)
