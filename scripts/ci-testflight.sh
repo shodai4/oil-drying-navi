@@ -111,8 +111,32 @@ if missing_usage:
     print("ERROR: 利用目的の説明が足りない:", missing_usage)
     sys.exit(1)
 print("Usage descriptions OK:", ", ".join(usage_keys))
+
+# プライバシーマニフェスト（UserDefaults の理由コード）がバンドルに入っているか
+privacy = os.path.join(app_root, "PrivacyInfo.xcprivacy")
+if not os.path.exists(privacy):
+    print("ERROR: PrivacyInfo.xcprivacy がアプリにない")
+    sys.exit(1)
+with open(privacy, "rb") as handle:
+    manifest = plistlib.load(handle)
+reasons = [
+    reason
+    for item in manifest.get("NSPrivacyAccessedAPITypes", [])
+    for reason in item.get("NSPrivacyAccessedAPITypeReasons", [])
+]
+if "CA92.1" not in reasons:
+    print("ERROR: UserDefaults の理由コード CA92.1 がない:", reasons)
+    sys.exit(1)
+widget_manifest = os.path.join(app_root, "PlugIns", "OilDryingNaviWidget.appex", "PrivacyInfo.xcprivacy")
+if not os.path.exists(widget_manifest):
+    print("ERROR: ウィジェットに PrivacyInfo.xcprivacy がない")
+    sys.exit(1)
+print("Privacy manifests OK:", reasons)
 PY
 "$RUNNER_TEMP/fontcheck" "$APP_PATH/DotGothic16-Regular.ttf"
+
+echo "== Release 構成の初回起動チェック（落ちたら TestFlight へ上げない）"
+bash scripts/simulate-release-check.sh
 
 echo "== ExportOptions"
 EXPORT_OPTIONS="$RUNNER_TEMP/ExportOptions.plist"
@@ -158,139 +182,5 @@ echo "DotGothic16-Regular.ttf / Assets.car: OK"
 echo "== Upload to TestFlight"
 xcrun altool --upload-app -f "$IPA" -t ios \
   --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID" --output-format json
-
-# ---------------------------------------------------------------------------
-# シミュレータで実際に起動してスクリーンショットを撮り、レイアウト崩れ
-# （タブバーが画面縦いっぱいに伸びて中身が潰れる build 13 の不具合）を自動検出する。
-# アップロード完了後の確認なので、失敗してもビルド自体は失敗させない。
-# ---------------------------------------------------------------------------
-echo "== Simulator smoke screenshot"
-set +e
-SMOKE_DIR="$RUNNER_TEMP/smoke"
-rm -rf "$SMOKE_DIR"
-mkdir -p "$SMOKE_DIR"
-SIM_DD="$RUNNER_TEMP/simdd"
-if xcodebuild build -project "$APP_NAME.xcodeproj" -scheme "$SCHEME" -configuration Debug \
-     -destination 'generic/platform=iOS Simulator' -derivedDataPath "$SIM_DD" \
-     CODE_SIGNING_ALLOWED=NO > "$SMOKE_DIR/sim-build.log" 2>&1; then
-  SIM_APP=$(find "$SIM_DD/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name "${APP_NAME}.app" | head -n 1)
-  echo "sim app: ${SIM_APP:-not found}"
-  UDID=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; c=[x for v in d.values() for x in v if x.get("isAvailable") and x.get("name","").startswith("iPhone")]; print(c[0]["udid"] if c else "")')
-  echo "simulator: ${UDID:-none}"
-  if [ -n "$SIM_APP" ] && [ -n "$UDID" ]; then
-    xcrun simctl boot "$UDID" 2>/dev/null || true
-    xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 || true
-    xcrun simctl install "$UDID" "$SIM_APP" && \
-      xcrun simctl launch "$UDID" com.shodai4.oildryingnavi && \
-      sleep 10 && \
-      xcrun simctl io "$UDID" screenshot "$SMOKE_DIR/shot.png"
-    if [ -f "$SMOKE_DIR/shot.png" ]; then
-      python3 -m pip install --quiet --disable-pip-version-check --user --break-system-packages pillow >/dev/null 2>&1 \
-        || python3 -m pip install --quiet --disable-pip-version-check pillow >/dev/null 2>&1 || true
-      python3 - "$SMOKE_DIR/shot.png" <<'PY'
-import sys
-
-try:
-    from PIL import Image
-except Exception as error:  # noqa: BLE001
-    print("LAYOUT CHECK SKIP: pillow なし", error)
-    sys.exit(0)
-
-image = Image.open(sys.argv[1]).convert("RGB")
-width, height = image.size
-pixels = image.load()
-print(f"screenshot: {width}x{height}")
-
-top = image.crop((0, 0, width, int(height * 0.65)))
-colors = top.getcolors(maxcolors=400000) or []
-print(f"top 65% distinct colors: {len(colors)}")
-
-def is_frame(pixel):
-    return sum(pixel) < 520
-
-columns = list(range(0, width, 4))
-full_rows = []
-for y in range(height):
-    if all(is_frame(pixels[x, y]) for x in columns):
-        full_rows.append(y)
-
-if full_rows:
-    print(f"full-width frame rows: first={full_rows[0]} last={full_rows[-1]} (screen height {height})")
-else:
-    print("full-width frame rows: none")
-
-ok = True
-if len(colors) < 40:
-    print("LAYOUT CHECK: FAIL（上部がほぼ単色＝中身が描かれていない）")
-    ok = False
-if not full_rows or full_rows[0] < height * 0.70:
-    print("LAYOUT CHECK: FAIL（タブバーが画面全体に伸びている可能性）")
-    ok = False
-if ok:
-    print(f"LAYOUT CHECK: PASS（タブバー上端 y={full_rows[0]} / 画面下端から {height - full_rows[0]}px）")
-PY
-      sips -s format jpeg -Z 360 -s formatOptions 45 "$SMOKE_DIR/shot.png" --out "$SMOKE_DIR/shot-small.jpg" >/dev/null 2>&1
-      if [ -f "$SMOKE_DIR/shot-small.jpg" ]; then
-        echo "--- screenshot (base64 jpeg) ---"
-        base64 -i "$SMOKE_DIR/shot-small.jpg" | fold -w 600 | sed 's/^/SHOT64: /'
-        echo "--- end screenshot ---"
-      fi
-
-      # 端末がダークモードでも地色が暗くならないか（build 15 の暗背景不具合の再発防止）
-      echo "== Dark appearance check（シミュレータをダークモードにして起動）"
-      xcrun simctl terminate "$UDID" com.shodai4.oildryingnavi >/dev/null 2>&1 || true
-      xcrun simctl ui "$UDID" appearance dark >/dev/null 2>&1 || true
-      xcrun simctl launch "$UDID" com.shodai4.oildryingnavi >/dev/null 2>&1 || true
-      sleep 8
-      xcrun simctl io "$UDID" screenshot "$SMOKE_DIR/dark.png" >/dev/null 2>&1 || true
-      xcrun simctl ui "$UDID" appearance light >/dev/null 2>&1 || true
-      if [ -f "$SMOKE_DIR/dark.png" ]; then
-        python3 - "$SMOKE_DIR/dark.png" <<'PY'
-import sys
-
-try:
-    from PIL import Image
-except Exception as error:  # noqa: BLE001
-    print("DARK APPEARANCE CHECK SKIP: pillow なし", error)
-    sys.exit(0)
-
-image = Image.open(sys.argv[1]).convert("RGB")
-width, height = image.size
-pixels = image.load()
-samples = [
-    (pixels[x, y], (x, y))
-    for x in (6, width // 2, width - 6)
-    for y in (int(height * 0.45), int(height * 0.75), int(height * 0.95))
-]
-brightness = [sum(pixel) / 3 for pixel, _ in samples]
-average = sum(brightness) / len(brightness)
-print(f"dark screenshot: {width}x{height} average brightness {average:.1f}")
-for pixel, (x, y) in samples:
-    print(f"  ({x},{y}) {pixel}")
-if average < 200:
-    print("DARK APPEARANCE CHECK: FAIL（ダークモードで背景が暗くなる）")
-    sys.exit(1)
-print("DARK APPEARANCE CHECK: PASS（ダークモードでもレトロクリームの地色）")
-PY
-        sips -s format jpeg -Z 360 -s formatOptions 45 "$SMOKE_DIR/dark.png" --out "$SMOKE_DIR/dark-small.jpg" >/dev/null 2>&1
-        if [ -f "$SMOKE_DIR/dark-small.jpg" ]; then
-          echo "--- dark screenshot (base64 jpeg) ---"
-          base64 -i "$SMOKE_DIR/dark-small.jpg" | fold -w 600 | sed 's/^/DARK64: /'
-          echo "--- end dark screenshot ---"
-        fi
-      else
-        echo "DARK APPEARANCE CHECK SKIP: ダークモードのスクリーンショットが取れなかった"
-      fi
-    else
-      echo "SIMULATOR SMOKE: screenshot が取れなかった"
-    fi
-  else
-    echo "SIMULATOR SMOKE: シミュレータか .app が見つからない"
-  fi
-else
-  echo "SIMULATOR SMOKE: シミュレータ向けビルドに失敗（TestFlight 配信には影響なし）"
-  tail -20 "$SMOKE_DIR/sim-build.log"
-fi
-set -e
 
 echo "== Done: build $BUILD_NUMBER uploaded"

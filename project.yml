@@ -28,6 +28,8 @@ targets:
       - path: Resources/Assets.xcassets
       - path: Resources/Fonts
         buildPhase: resources
+      - path: Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
     dependencies:
       - target: OilDryingNaviWidget
         embed: true

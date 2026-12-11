@@ -8,16 +8,19 @@ struct BannerAdView: UIViewRepresentable {
     static let height: CGFloat = 50
     static let adUnitID = "ca-app-pub-5739782559889389/1854495260"
 
-    func makeUIView(context: Context) -> GADBannerView {
-        let banner = GADBannerView(adSize: GADAdSizeBanner)
+    func makeUIView(context: Context) -> BannerView {
+        let banner = BannerView(adSize: AdSizeBanner)
         banner.adUnitID = Self.adUnitID
         banner.rootViewController = Self.rootViewController
         banner.backgroundColor = UIColor(Retro.panel)
-        banner.load(GADRequest())
+        // 広告IDが未設定なら読み込みは呼ばない（SDK の初期化前でも安全に置ける）。
+        if AdBootstrap.isConfigured {
+            banner.load(Request())
+        }
         return banner
     }
 
-    func updateUIView(_ uiView: GADBannerView, context: Context) {
+    func updateUIView(_ uiView: BannerView, context: Context) {
         if uiView.rootViewController == nil {
             uiView.rootViewController = Self.rootViewController
         }

@@ -7,9 +7,9 @@
 # ここでは xcframework を直接ダウンロードし、静的リンク（embed なし）で使う。
 set -euo pipefail
 
-VERSION="11.13.0"
-CHECKSUM="f2c09c60ee331ce029f563304ad73a481d57ace0d4bc11ce33a2bf59497c59bf"
-URL="https://dl.google.com/googleadmobadssdk/f2c09c60ee331ce0/googlemobileadsios-spm-${VERSION}.zip"
+VERSION="13.13.0"
+CHECKSUM="9721b8258709181c07ccb886f1acb60d2675e56992f70ef0780161ef2cee555b"
+URL="https://dl.google.com/googleadmobadssdk/9721b8258709181c/googlemobileadsios-spm-${VERSION}.zip"
 DEST="Vendor/GoogleMobileAds.xcframework"
 
 if [ -d "$DEST" ]; then
