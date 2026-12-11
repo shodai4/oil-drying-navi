@@ -89,6 +89,10 @@ echo "== log (直近2分)"
 xcrun simctl spawn "$UDID" log show --last 2m --style compact \
   --predicate "process == \"$APP_NAME\"" 2>/dev/null | tail -60
 
+# 画面の判定に使う Pillow（入らなければ判定だけスキップ）
+python3 -m pip install --quiet --disable-pip-version-check --user --break-system-packages pillow >/dev/null 2>&1 \
+  || python3 -m pip install --quiet --disable-pip-version-check pillow >/dev/null 2>&1 || true
+
 xcrun simctl io "$UDID" screenshot "$OUT/shot.png" >/dev/null 2>&1 || true
 if [ -f "$OUT/shot.png" ]; then
   python3 scripts/simcheck_screen.py "$OUT/shot.png"; [ $? -ne 0 ] && CRASHED=1
