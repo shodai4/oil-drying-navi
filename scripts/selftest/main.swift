@@ -571,7 +571,7 @@ if let interstitial = sourceText("Sources/InterstitialAdManager.swift") {
         interstitial.contains("ca-app-pub-5739782559889389/2871213405"),
         "登録後広告のユニットIDが違う"
     )
-    check(interstitial.contains("present(fromRootViewController:"), "ロード済みの広告を最前面から出していない")
+    check(interstitial.contains("present(from: root)"), "ロード済みの広告を最前面から出していない")
 } else {
     failures.append("Sources/InterstitialAdManager.swift がない")
 }
