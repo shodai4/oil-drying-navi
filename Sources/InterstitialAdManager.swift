@@ -60,7 +60,7 @@ final class InterstitialAdManager: NSObject, FullScreenContentDelegate {
     private func presentIfReady() {
         guard !isPresenting, let ad = interstitial, let root = Self.topViewController() else { return }
         isPresenting = true
-        ad.present(fromRootViewController: root)
+        ad.present(from: root)
     }
 
     // MARK: 広告が閉じた・出せなかったとき
