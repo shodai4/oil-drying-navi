@@ -4,6 +4,12 @@
 #                 APP_STORE_CONNECT_PRIVATE_KEY(p8の中身) / APPLE_TEAM_ID
 set -euo pipefail
 
+# 診断モード: このファイルがあるブランチでは TestFlight へ上げずに
+# Release 構成の初回起動チェックだけを行う。
+if [ -f scripts/DIAG_ONLY ]; then
+  exec bash scripts/diag-release-sim.sh
+fi
+
 APP_NAME="OilDryingNavi"
 SCHEME="OilDryingNavi"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
