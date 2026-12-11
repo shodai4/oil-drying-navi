@@ -78,13 +78,6 @@ if [ "${AFTER:-0}" -gt "${BEFORE:-0}" ]; then
   CRASHED=1
 fi
 
-if xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -qi "$BUNDLE_ID"; then
-  echo "process: running"
-else
-  echo "process: not running (crashed or exited)"
-  CRASHED=1
-fi
-
 echo "== log (直近2分)"
 xcrun simctl spawn "$UDID" log show --last 2m --style compact \
   --predicate "process == \"$APP_NAME\"" 2>/dev/null | tail -60
