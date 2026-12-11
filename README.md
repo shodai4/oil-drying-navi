@@ -174,7 +174,13 @@ xcodebuild build -project OilDryingNavi.xcodeproj -scheme OilDryingNavi \
 
 `main` へ push すると GitHub Actions が `scripts/ci-testflight.sh` を実行し、自己テスト → フォント解決チェック → アーカイブ → バンドル内フォント検証 → 書き出し → TestFlight へのアップロードまで進む。ビルド番号には `github.run_number` を使う。IPA に `DotGothic16-Regular.ttf` と `Assets.car` が入っていることも確認する。
 
-アップロード後はシミュレータで実際に起動してスクリーンショットを取り、下タブバーが下端に収まっているか（上部に中身が描かれているか）を自動判定してログに出す。続けてシミュレータをダークモードに切り替えて起動し直し、地色が暗くならないかも判定する（Pillow が入らない環境では数値判定だけスキップ）。バンドル内 `Info.plist` のカレンダー／リマインダーの利用目的も検証する。
+アップロードの**前**に `scripts/simulate-release-check.sh` が走る。App Store と同じ Release 構成をシミュレータ向けにビルドし、新品インストール（保存データなし）の初回起動で落ちないかを確認して、落ちたら TestFlight へ上げずにジョブを失敗させる。あわせてウィジェット拡張と PrivacyInfo.xcprivacy がバンドルに入っているか、画面が出ているか（上部が単色でないか・下タブバーが下端に収まっているか）、ダークモードでも地色が暗くならないかも判定する。バンドル内 `Info.plist` のカレンダー／リマインダーの利用目的も検証する。
+
+### AdMob のバージョンと起動タイミング（2026-12-06 の審査却下対応）
+
+- App Store 審査（1.0 build 36 / `645e2c5`）で Guideline 2.1.0「The app crashed after the initial launch.」で却下。シミュレータ（Debug も Release も）では再現せず、実機の App Store ビルドだけで起動直後に落ちる症状から、AdMob SDK 11.13.0（Xcode 15.3 でビルドされた静的ライブラリ）をアプリ起動時に初期化していたことを原因と判断した。Google Mobile Ads SDK が iOS 26 に対応したのは 12.10.0 からで、それ以前の SDK を iOS 26 実機の Release ビルドで起動すると SDK 初期化時に Swift のシンボル解決で落ちる報告が複数ある（「Failed to look up symbolic reference」「TestFlight だけで即クラッシュ」）。
+- 対策として **GoogleMobileAds 13.13.0（Xcode 26.2 ビルド・iOS 26/27 対応）** へ更新し、Swift 名（`MobileAds` / `BannerView` / `InterstitialAd` / `Request` / `FullScreenContentDelegate`）へ移行した。
+- SDK の初期化は `App.init` から外し、最初の画面が出てから `AdBootstrap.startOnce()` で1度だけ行う。`GADApplicationIdentifier` が広告枠IDでないときは初期化も読み込みもしない。
 
 必要なリポジトリ Secrets:
 

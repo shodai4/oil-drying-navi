@@ -1,6 +1,5 @@
 import SwiftUI
 import UserNotifications
-import GoogleMobileAds
 
 @main
 struct OilDryingNaviApp: App {
@@ -10,13 +9,8 @@ struct OilDryingNaviApp: App {
         BundledFont.registerBundledFonts()
         // アプリを開いたままでも通知が出るようにする（予約の確認用）。
         NotificationPresenter.shared.activate()
-        // AdMob の初期化（アプリIDは Info.plist の GADApplicationIdentifier）。
-        GADMobileAds.sharedInstance().start { _ in
-            // 登録後インタースティシャルの1本目を先に読み込んでおく。
-            DispatchQueue.main.async {
-                InterstitialAdManager.shared.preload()
-            }
-        }
+        // AdMob の初期化は最初の画面が出てから（ContentView の task）行う。
+        // 起動直後の処理を増やさないための分離。
     }
 
     var body: some Scene {

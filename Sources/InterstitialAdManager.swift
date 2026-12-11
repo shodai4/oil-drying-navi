@@ -4,14 +4,14 @@ import GoogleMobileAds
 // 作品を登録したあとに出す AdMob のインタースティシャル。
 // 初回は出さず、2回登録するごとに1回だけ。ロード済みのときだけ出して、
 // 読み込み待ちで結果画面を遅らせない。閉じたら次の1本を読み込んでおく。
-final class InterstitialAdManager: NSObject, GADFullScreenContentDelegate {
+final class InterstitialAdManager: NSObject, FullScreenContentDelegate {
     static let shared = InterstitialAdManager()
 
     /// 登録後インタースティシャル（AdMob で作成済みのユニット）。
     static let adUnitID = "ca-app-pub-5739782559889389/2871213405"
 
     private let counter: RegistrationCounter
-    private var interstitial: GADInterstitialAd?
+    private var interstitial: InterstitialAd?
     private var isLoading = false
     private var isPresenting = false
 
@@ -23,14 +23,17 @@ final class InterstitialAdManager: NSObject, GADFullScreenContentDelegate {
     /// アプリ起動時と広告を閉じたあとに、次の1本を先に読み込んでおく。
     func preload() {
         guard interstitial == nil, !isLoading, !isPresenting else { return }
+        guard AdBootstrap.isConfigured else { return }
         isLoading = true
-        GADInterstitialAd.load(withAdUnitID: Self.adUnitID, request: GADRequest()) { [weak self] ad, _ in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.isLoading = false
-                guard let ad else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.isLoading = false }
+            do {
+                let ad = try await InterstitialAd.load(with: Self.adUnitID, request: Request())
                 ad.fullScreenContentDelegate = self
                 self.interstitial = ad
+            } catch {
+                // 圏外などで読み込めないときは、次の機会に任せる。
             }
         }
     }
@@ -62,13 +65,13 @@ final class InterstitialAdManager: NSObject, GADFullScreenContentDelegate {
 
     // MARK: 広告が閉じた・出せなかったとき
 
-    func adDidDismissFullScreenContent(_ ad: GADFullScreenPresentingAd) {
+    func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
         isPresenting = false
         interstitial = nil
         preload()
     }
 
-    func ad(_ ad: GADFullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) {
+    func ad(_ ad: FullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) {
         isPresenting = false
         interstitial = nil
         preload()

@@ -48,6 +48,10 @@ struct ContentView: View {
         .onAppear {
             WidgetBridge.update(from: store.works)
         }
+        .task {
+            // 最初の画面が出てから AdMob を初期化する（起動直後を重くしない）。
+            AdBootstrap.startOnce()
+        }
         .onChange(of: store.works) { _, works in
             WidgetBridge.update(from: works)
         }
